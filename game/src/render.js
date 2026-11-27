@@ -1,5 +1,5 @@
 // Real Three.js WebGL renderer. The scene is golden-hour sky, teal sea, low-poly
-// islands, a carrier and coral rings; the aeroplane is built from primitives.
+// islands, a carrier and coral rings; the aeroplane is built from shaped surfaces.
 // The locked HUD v10 stays a Canvas 2D overlay on a transparent canvas above it.
 
 import { DESIGN_H, DESIGN_W, PAINTS, RINGS, SUN_DIR } from './config.js';
@@ -49,95 +49,197 @@ function createSky() {
 }
 
 /**
- * A readable prop aeroplane from the new 3/4 chase view: a long, deep cream
- * fuselage with a shaded keel and tail cone, a coral fin and accents, and a
- * smaller translucent prop so the nose stays visible. Visual model only.
+ * A low-poly prop aeroplane assembled from shaped surfaces rather than stacked
+ * primitives: a lathed, tapered fuselage, custom tapered wings/stabiliser, a
+ * proportional swept fin, a bubble canopy and a quiet two-blade prop.
+ * This is a visual model only; the flight model never reads it.
  */
+
+// (axial z, radius) stations. The barrel from -2.8 to 4.1 is about three times
+// its 2.36 diameter; the nose and tail cones taper away from that barrel.
+const FUSELAGE = [
+  [-6.40, 0], [-6.00, 0.26], [-5.20, 0.50], [-4.20, 0.76], [-3.10, 0.98],
+  [-2.80, 1.10], [-1.40, 1.16], [0.60, 1.18], [2.40, 1.12], [3.80, 0.98],
+  [4.10, 0.92], [4.90, 0.70], [5.60, 0.42], [6.10, 0],
+];
+
+function radiusAt(z) {
+  for (let i = 1; i < FUSELAGE.length; i += 1) {
+    if (z <= FUSELAGE[i][0]) {
+      const [z0, r0] = FUSELAGE[i - 1];
+      const [z1, r1] = FUSELAGE[i];
+      return r0 + ((r1 - r0) * (z - z0)) / (z1 - z0);
+    }
+  }
+  return FUSELAGE[FUSELAGE.length - 1][1];
+}
+
+const point = (x, y, z) => ({ x, y, z });
+
+function quadFaces(faces, a, b, c, d) {
+  faces.push([a, b, c], [a, c, d]);
+}
+
+/** Non-indexed flat-shaded triangles: each facet catches the low sun itself. */
+function solidMesh(faces, material) {
+  const positions = [];
+  for (const face of faces) {
+    for (const v of face) positions.push(v.x, v.y, v.z);
+  }
+  const geometry = new T.BufferGeometry();
+  geometry.setAttribute('position', new T.Float32BufferAttribute(positions, 3));
+  geometry.computeVertexNormals();
+  return new T.Mesh(geometry, material);
+}
+
+/** Thin tapered wing panel with slight dihedral and sweep; roots overlap the body. */
+function wingPanel(faces, side, x0, x1, lead0, lead1, trail0, trail1, y0, y1, thick0, thick1) {
+  const p = (x, y, z) => point(side * x, y, z);
+  const rlt = p(x0, y0 + thick0 / 2, lead0);
+  const rlb = p(x0, y0 - thick0 / 2, lead0);
+  const rtt = p(x0, y0 + thick0 / 2, trail0);
+  const rtb = p(x0, y0 - thick0 / 2, trail0);
+  const tlt = p(x1, y1 + thick1 / 2, lead1);
+  const tlb = p(x1, y1 - thick1 / 2, lead1);
+  const ttt = p(x1, y1 + thick1 / 2, trail1);
+  const ttb = p(x1, y1 - thick1 / 2, trail1);
+  quadFaces(faces, rlt, tlt, ttt, rtt);
+  quadFaces(faces, rlb, rtb, ttb, tlb);
+  quadFaces(faces, rlt, rlb, tlb, tlt);
+  quadFaces(faces, rtt, ttt, ttb, rtb);
+  quadFaces(faces, tlt, tlb, ttb, ttt);
+  quadFaces(faces, rlt, rtt, rtb, rlb);
+}
+
+/** Swept fin panel, thin enough to read as a tail rather than a billboard. */
+function finPanel(faces, x, y0, y1, lead0, lead1, trail0, trail1) {
+  const a = point(-x, y0, lead0), b = point(-x, y0, trail0);
+  const c = point(-x, y1, lead1), d = point(-x, y1, trail1);
+  const e = point(x, y0, lead0), f = point(x, y0, trail0);
+  const g = point(x, y1, lead1), h = point(x, y1, trail1);
+  quadFaces(faces, a, c, d, b);
+  quadFaces(faces, e, f, h, g);
+  quadFaces(faces, a, e, g, c);
+  quadFaces(faces, b, d, h, f);
+  quadFaces(faces, c, g, h, d);
+}
+
+/** Ribbon following the lathe radius, used for the keel and flank stripes. */
+function fuselageStrip(faces, zs, a0, a1) {
+  const at = (z, a) => {
+    const r = radiusAt(z) * 1.012;
+    return point(Math.sin(a) * r, Math.cos(a) * r, z);
+  };
+  for (let i = 1; i < zs.length; i += 1) {
+    quadFaces(faces, at(zs[i - 1], a0), at(zs[i], a0), at(zs[i], a1), at(zs[i - 1], a1));
+  }
+}
+
 function createPlaneModel() {
   const group = new T.Group();
-  const body = new T.MeshLambertMaterial({ color: 0xF7F1E2, flatShading: true, side: T.DoubleSide });
+  const body = new T.MeshLambertMaterial({ color: 0xF7F1E2, side: T.DoubleSide });
+  const bodyFlat = new T.MeshLambertMaterial({ color: 0xF7F1E2, flatShading: true, side: T.DoubleSide });
   const accent = new T.MeshLambertMaterial({ color: 0xFF6B4A, flatShading: true, side: T.DoubleSide });
-  const glass = new T.MeshLambertMaterial({ color: 0x24545E, flatShading: true, side: T.DoubleSide });
-  const dark = new T.MeshLambertMaterial({ color: 0x334052, flatShading: true, side: T.DoubleSide });
   const keelMat = new T.MeshLambertMaterial({ color: 0xC9AE86, flatShading: true, side: T.DoubleSide });
+  const glass = new T.MeshLambertMaterial({
+    color: 0x24545E, transparent: true, opacity: 0.82, side: T.DoubleSide,
+  });
+  const dark = new T.MeshLambertMaterial({ color: 0x334052, flatShading: true, side: T.DoubleSide });
   const propMat = new T.MeshLambertMaterial({
-    color: 0x5D5A55, transparent: true, opacity: 0.58, flatShading: true, side: T.DoubleSide,
+    color: 0x5D5A55, transparent: true, opacity: 0.55, flatShading: true, side: T.DoubleSide,
   });
 
-  // Longer and deeper than the old wing-bar silhouette; the keel and tapered
-  // cone add a readable body line between the tail and the nose.
-  const fuselage = new T.Mesh(new T.CylinderGeometry(0.78, 0.6, 11.6, 8), body);
+  // One continuous lathe from tail point to nose point: a shaded, deep body
+  // line rather than a cylinder with cones stuck on either end.
+  const fuselage = new T.Mesh(
+    new T.LatheGeometry(FUSELAGE.map(([z, r]) => new T.Vector2(r, z)), 14), body);
   fuselage.rotation.x = Math.PI / 2;
   group.add(fuselage);
-  const keel = new T.Mesh(new T.BoxGeometry(0.86, 0.3, 10.4), keelMat);
-  keel.position.set(0, -0.62, -0.1);
-  group.add(keel);
-  const nose = new T.Mesh(new T.ConeGeometry(0.78, 2.0, 8), body);
-  nose.rotation.x = Math.PI / 2;
-  nose.position.z = 6.8;
-  group.add(nose);
-  const spinner = new T.Mesh(new T.ConeGeometry(0.42, 1.0, 8), accent);
-  spinner.rotation.x = Math.PI / 2;
-  spinner.position.z = 7.7;
-  group.add(spinner);
-  const tailCone = new T.Mesh(new T.ConeGeometry(0.6, 2.6, 8), keelMat);
-  tailCone.rotation.x = -Math.PI / 2;
-  tailCone.position.z = -7.0;
-  group.add(tailCone);
-  const tailTip = new T.Mesh(new T.ConeGeometry(0.28, 0.8, 8), accent);
-  tailTip.rotation.x = -Math.PI / 2;
-  tailTip.position.z = -8.5;
-  group.add(tailTip);
 
-  const wing = new T.Mesh(new T.BoxGeometry(14.8, 0.26, 2.7), body);
-  wing.position.set(0, 0.02, 0.3);
-  group.add(wing);
+  // Warm belly and two coral flank stripes follow the taper, so the underside
+  // reads against the amber sky without a primitive keel box.
+  const belly = [];
+  fuselageStrip(belly, [-5.2, -4.2, -2.8, -1.0, 1.0, 2.8, 4.2], Math.PI * 0.68, Math.PI * 1.32);
+  group.add(solidMesh(belly, keelMat));
   for (const side of [-1, 1]) {
-    const tip = new T.Mesh(new T.BoxGeometry(1.3, 0.28, 1.9), accent);
-    tip.position.set(side * 6.75, 0.03, 0.4);
-    group.add(tip);
-    const stripe = new T.Mesh(new T.BoxGeometry(3.2, 0.05, 0.6), accent);
-    stripe.position.set(side * 3.5, 0.18, 0.6);
-    group.add(stripe);
+    const stripe = [];
+    fuselageStrip(stripe, [-2.4, -0.8, 0.9, 2.6, 3.5],
+      side < 0 ? -0.60 : 0.42, side < 0 ? -0.42 : 0.60);
+    group.add(solidMesh(stripe, accent));
   }
-  const tailFin = new T.Mesh(new T.BoxGeometry(0.32, 3.4, 2.8), accent);
-  tailFin.position.set(0, 1.75, -5.7);
-  group.add(tailFin);
-  const tailPlane = new T.Mesh(new T.BoxGeometry(5.4, 0.22, 1.7), body);
-  tailPlane.position.set(0, 0.32, -6.0);
-  group.add(tailPlane);
-  const canopy = new T.Mesh(new T.SphereGeometry(0.95, 9, 6), glass);
-  canopy.scale.set(1, 0.64, 1.8);
-  canopy.position.set(0, 0.66, 1.5);
-  group.add(canopy);
-  const spine = new T.Mesh(new T.BoxGeometry(0.44, 0.08, 8.4), accent);
-  spine.position.set(0, 0.58, 0.1);
-  group.add(spine);
 
-  const prop = new T.Group();
-  prop.position.z = 8.0;
-  for (let i = 0; i < 2; i += 1) {
-    const blade = new T.Mesh(new T.BoxGeometry(0.22, 3.6, 0.1), propMat);
-    blade.rotation.z = i * Math.PI / 2;
-    prop.add(blade);
+  // Wings: tapered, swept, slight dihedral; panel roots sit inside the barrel.
+  for (const side of [-1, 1]) {
+    const main = [];
+    wingPanel(main, side, 0.45, 6.15, 1.85, 1.15, -1.50, -0.52, 0.12, 0.46, 0.34, 0.19);
+    group.add(solidMesh(main, bodyFlat));
+    const tip = [];
+    wingPanel(tip, side, 6.15, 7.25, 1.15, 0.96, -0.52, -0.32, 0.46, 0.56, 0.19, 0.13);
+    group.add(solidMesh(tip, accent));
   }
-  const hub = new T.Mesh(new T.SphereGeometry(0.42, 8, 6), accent);
-  prop.add(hub);
+
+  // Horizontal stabiliser plus a short, swept fin: ~1.3 above the fuselage top
+  // (about a third of the fuselage's overall height), never a tall slab.
+  for (const side of [-1, 1]) {
+    const stab = [];
+    wingPanel(stab, side, 0.30, 2.65, -4.55, -4.95, -6.25, -5.85, 0.34, 0.44, 0.22, 0.13);
+    group.add(solidMesh(stab, bodyFlat));
+    const cap = [];
+    wingPanel(cap, side, 2.65, 3.10, -4.95, -5.05, -5.85, -5.72, 0.44, 0.48, 0.13, 0.10);
+    group.add(solidMesh(cap, accent));
+  }
+  const finBase = [], finTip = [];
+  finPanel(finBase, 0.10, 0.82, 1.48, -4.20, -4.72, -6.15, -6.22);
+  finPanel(finTip, 0.09, 1.48, 2.18, -4.72, -5.25, -6.22, -6.38);
+  group.add(solidMesh(finBase, bodyFlat), solidMesh(finTip, accent));
+
+  // Bubble canopy on the barrel and a slim coral rim: it reads as crewed from
+  // the 3/4 chase view without covering the wing roots.
+  const canopy = new T.Mesh(
+    new T.SphereGeometry(0.82, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), glass);
+  canopy.scale.set(1, 0.70, 1.55);
+  canopy.position.set(0, 1.10, 1.25);
+  group.add(canopy);
+  const rim = new T.Mesh(new T.TorusGeometry(0.82, 0.045, 4, 14), accent);
+  rim.rotation.x = Math.PI / 2;
+  rim.scale.set(1, 1.55, 1);
+  rim.position.set(0, 1.10, 1.25);
+  group.add(rim);
+
+  // Spinner cone hides the lathe's nose point; two slim, slightly twisted
+  // blades leave most of the nose visible from behind.
+  const spinner = new T.Mesh(new T.ConeGeometry(0.38, 0.92, 10), accent);
+  spinner.rotation.x = Math.PI / 2;
+  spinner.position.z = 6.14;
+  group.add(spinner);
+  const prop = new T.Group();
+  prop.position.z = 6.30;
+  const blades = [];
+  for (const sign of [-1, 1]) {
+    const a = point(-0.15, sign * 0.28, -0.03);
+    const b = point(0.15, sign * 0.28, -0.03);
+    const c = point(0.05, sign * 2.00, 0.08);
+    const d = point(-0.05, sign * 2.00, 0.08);
+    quadFaces(blades, a, b, c, d);
+    quadFaces(blades, d, c, b, a);
+  }
+  prop.add(solidMesh(blades, propMat));
   group.add(prop);
 
+  // Gear is only shown on final approach; wheels stay round, struts are slim.
   const gear = new T.Group();
   for (const side of [-1, 1]) {
-    const strut = new T.Mesh(new T.BoxGeometry(0.14, 1.5, 0.14), dark);
-    strut.position.set(side * 2.1, -0.9, 0.4);
+    const strut = new T.Mesh(new T.CylinderGeometry(0.06, 0.11, 1.3, 6), dark);
+    strut.position.set(side * 1.75, -1.10, 0.42);
     gear.add(strut);
-    const wheel = new T.Mesh(new T.CylinderGeometry(0.5, 0.5, 0.22, 8), dark);
+    const wheel = new T.Mesh(new T.CylinderGeometry(0.44, 0.44, 0.20, 10), dark);
     wheel.rotation.z = Math.PI / 2;
-    wheel.position.set(side * 2.1, -1.65, 0.4);
+    wheel.position.set(side * 1.75, -1.78, 0.42);
     gear.add(wheel);
   }
   gear.visible = false;
   group.add(gear);
-  return { group, prop, gear, body, accent };
+  return { group, prop, gear, body, bodyMats: [body, bodyFlat], accent };
 }
 
 function createTrail(color, opacity) {
@@ -267,9 +369,12 @@ export function createRenderer(hudCanvas) {
     if (world) {
       world.glare.material.uniforms.uCam.value.copy(camera.position);
       world.ringMeshes.forEach((entry, i) => {
-        const active = i === state.ringIndex;
-        entry.bright.material.opacity = i < state.ringIndex ? 0.22 : active ? 1 : 0.48;
-        entry.halo.visible = active;
+        // Only the current gate is drawn. Later gates line up behind it and
+        // read as concentric circles inside the target; the HUD diamond is
+        // the single marker. Passed gates stay hidden too — they are behind us.
+        entry.group.visible = i === state.ringIndex;
+        entry.bright.material.opacity = 1;
+        entry.halo.visible = true;
       });
       world.aim.visible = state.ringIndex >= world.rings.length;
     }
@@ -285,7 +390,7 @@ export function createRenderer(hudCanvas) {
     const paint = PAINTS.find((p) => p.id === state.paint) ?? PAINTS[0];
     // Keep the selected paint but warm it down to cream so the fuselage reads
     // against both the amber sky and the teal sea instead of looking all-white.
-    model.body.color.set(paint.body).multiplyScalar(0.92);
+    model.bodyMats.forEach((material) => material.color.set(paint.body).multiplyScalar(0.92));
     model.accent.color.set(paint.accent);
 
     updateTrails(state, basis);
