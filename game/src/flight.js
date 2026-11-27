@@ -28,6 +28,9 @@ export function createState(options = {}) {
     heading: START.heading, pitch: -0.075, roll: 0,
     speed, throttle: START.throttle, planeId, spec,
     gearDown: false, wingDamage: 0,
+    // Real consumables read by the new HUD: fuel burns with the throttle, and a
+    // wing strike removes hull integrity until the respawn repairs it.
+    fuel: 1,
   };
   const state = {
     plane, paint, mission, spec,
@@ -102,6 +105,7 @@ export function crash(state, why) {
   state.score = Math.max(0, state.score - 100);
   state.effects.crashFlash = 1;
   state.effects.shake = 1;
+  state.plane.wingDamage = Math.min(0.75, state.plane.wingDamage + 0.28);
   state.landing.grade = 'WING STRIKE';
   state.events.push({ type: 'crash', why });
 }
@@ -117,6 +121,7 @@ export function respawn(state, world) {
   state.plane.speed = Math.max(state.spec.minKt, 85) * KT;
   state.plane.throttle = 0.7;
   state.plane.wingDamage = 0;
+  state.plane.fuel = Math.max(0, state.plane.fuel - 0.05);
   state.camDir = { ...dir };
   state.phase = 'fly';
   state.effects.crashFlash = 0.35;
@@ -186,6 +191,8 @@ export function stepState(state, world, controls, dt = FIXED_STEP) {
 
   const prev = { ...p.pos };
   p.throttle = clamp(p.throttle + c.throttle * dt * 0.85, 0.05, 1);
+  // 90-second sortie: a level throttle burns roughly a third of the tank.
+  p.fuel = Math.max(0, p.fuel - (0.0035 + p.throttle * 0.0075) * dt);
   const stallFactor = p.speed / KT < spec.stallKt ? 0.55 : 1;
   const targetKt = spec.minKt + p.throttle * (spec.maxKt - spec.minKt);
   const target = targetKt * KT * stallFactor * (1 - Math.max(0, p.pitch) * 0.28);

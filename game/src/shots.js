@@ -88,16 +88,17 @@ export function stageShot(name, state, world) {
       return along > -42 && s.plane.pos.y < frame.centre.y + 16;
     });
     state.landingShot = true;
-    // Keep the deck/runway framing unchanged: side=0 disables the 3/4 chase
-    // offset used by the hero and ring-pass shots.
-    state.camera = { distance: 72, lift: 12, look: { ...frame.centre }, side: 0 };
+    // Closer boom: the aeroplane reads on the deck instead of being a speck,
+    // while side=0 keeps the centreline, deck edge and ILS inside the frame.
+    state.camera = { distance: 42, lift: 8, look: { ...frame.centre }, side: 0 };
     state.cameraMode = 'chase';
     alignCamera(state, world);
     return state;
   }
-  // hero: a true chase frame with the tail towards us, wave-off ring 4 straight
-  // ahead, carrier left and volcano right; no score float over the nose.
-  flyUntil(state, world, (s) => s.ringIndex === 4 && distanceToTarget(s, world) < 205);
+  // hero: a close true-chase frame with the tail towards us and the fourth gate
+  // large ahead. Closer boom + nearer gate fill the frame with the plane, ring
+  // and world detail; carrier still sits left, volcano right.
+  flyUntil(state, world, (s) => s.ringIndex === 4 && distanceToTarget(s, world) < 118);
   settle(state, world, 6);
   const next = targetFor(state, world);
   state.plane.heading = Math.atan2(next.x - state.plane.pos.x, next.z - state.plane.pos.z);
@@ -105,5 +106,6 @@ export function stageShot(name, state, world) {
   state.effects.ringFlash = 0;
   state.cameraMode = 'chase';
   alignCamera(state, world);
+  state.camera = { distance: 20, lift: 2.2, side: 4.2 };
   return state;
 }

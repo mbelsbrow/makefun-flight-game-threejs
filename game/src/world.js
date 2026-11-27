@@ -19,11 +19,30 @@ const C = {
   sand: rgb('#E8D5A8'), sandShade: rgb('#C9B587'),
   grass: rgb('#3E7A54'), grass2: rgb('#4C8C5F'), grassDark: rgb('#2C5F43'),
   rock: rgb('#5C6653'), trunk: rgb('#8B7355'), palm: rgb('#357A50'), palm2: rgb('#4F9460'),
-  town: rgb('#EADDBE'), townRoof: rgb('#CD8A69'),
+  pine: rgb('#2F6B4B'), pine2: rgb('#24543C'),
+  town: rgb('#EADDBE'), townRoof: rgb('#CD8A69'), roofRed: rgb('#C4553F'),
   volcano: rgb('#334052'), volcano2: rgb('#3E4A5C'), lava: rgb('#FF6B4A'),
-  hull: rgb('#172B35'), deck: rgb('#2B3A45'), deckEdge: rgb('#3E5863'),
+  smoke: rgb('#E9D3BC'), smoke2: rgb('#B9A9A2'),
+  hull: rgb('#24414D'), deck: rgb('#435C66'), deckEdge: rgb('#5A7884'),
   white: rgb('#F5E6C8'), teal: rgb('#2EC4B6'),
 };
+
+/** A small conical pine: three stacked dark-green tiers, seeded and untextured. */
+function addPine(acc, x, y, z, height) {
+  const top = { x, y: y + height, z };
+  for (let tier = 0; tier < 3; tier += 1) {
+    const baseY = y + height * (0.10 + tier * 0.20);
+    const radius = height * (0.34 - tier * 0.075);
+    for (let i = 0; i < 6; i += 1) {
+      const a = (i / 6) * Math.PI * 2;
+      const b = ((i + 1) / 6) * Math.PI * 2;
+      const p = { x: x + Math.cos(a) * radius, y: baseY, z: z + Math.sin(a) * radius };
+      const q = { x: x + Math.cos(b) * radius, y: baseY, z: z + Math.sin(b) * radius };
+      tri(acc, { x: top.x, y: y + height * (0.52 + tier * 0.16), z: top.z }, p, q,
+        i % 2 ? C.pine : C.pine2);
+    }
+  }
+}
 
 /** Accumulate flat-shaded triangles as a non-indexed BufferGeometry. */
 function accumulator() {
@@ -137,6 +156,12 @@ function addIsland(acc, island) {
       const r = Math.sqrt(rng()) * island.r * 0.72;
       addPalm(acc, island.x + Math.cos(ang) * r, island.h, island.z + Math.sin(ang) * r, range(rng, 13, 23), rng);
     }
+    // A separate grove of conical pines gives each island a second tree silhouette.
+    for (let i = 0; i < Math.round(island.palms * 0.7); i += 1) {
+      const ang = rng() * Math.PI * 2;
+      const r = Math.sqrt(rng()) * island.r * 0.68;
+      addPine(acc, island.x + Math.cos(ang) * r, island.h, island.z + Math.sin(ang) * r, range(rng, 17, 30));
+    }
   }
   // Landmarks use real boxes, so they read from a distance at thumbnail size.
   if (island.lighthouse) {
@@ -209,13 +234,13 @@ function addSunGlare() {
         // sun otherwise washes the whole flat sea amber and hides the teal.
         vec3 toPoint = normalize(vec3(vWorld.x - uCam.x, 0.0, vWorld.z - uCam.z));
         vec3 sunFlat = normalize(vec3(sun.x, 0.0, sun.z));
-        float band = pow(max(dot(toPoint, sunFlat), 0.0), 9.0);
+        float band = pow(max(dot(toPoint, sunFlat), 0.0), 6.0);
         // Soft, sparse glints only inside the sun band; no sine product at
         // grid frequency, so the water reads as calm teal with a warm glare.
         float wave = sin(vWorld.x * 0.012 + vWorld.z * 0.009) *
                      sin(vWorld.z * 0.010 - vWorld.x * 0.006);
-        float glint = smoothstep(0.88, 0.98, wave) * 0.16;
-        float intensity = clamp(alignment * band * (0.58 + glint) * 0.62, 0.0, 1.0);
+        float glint = smoothstep(0.86, 0.98, wave) * 0.22;
+        float intensity = clamp(alignment * band * (0.72 + glint) * 1.05, 0.0, 1.0);
         gl_FragColor = vec4(vec3(1.0, 0.74, 0.46) * intensity, intensity * 0.82);
       }
     `,
@@ -282,15 +307,96 @@ function addCarrier() {
     box(group, CARRIER.width * 0.78, 0.16, 4, C.white, 0, 0.18, z + 2);
   }
   box(group, CARRIER.width * 0.7, 0.18, 2.4, C.teal, 0, 0.2, -L * 0.46);
+  // PAPI lamps and arresting wires read as a real approach at close range.
+  for (const x of [-22, -13, 13, 22]) {
+    box(group, 3.2, 2.2, 3.2, x < 0 ? C.lava : C.white, x, 1.1, -60);
+  }
+  for (const z of [-46, -16, 14, 44]) {
+    box(group, CARRIER.width * 0.76, 0.22, 0.9, C.white, 0, 0.36, z);
+  }
 
   // A deliberately compact island superstructure on the starboard edge.
   const sx = W * 0.7;
-  box(group, 15, 13, 34, C.white, sx, 7, -18);
-  box(group, 10, 8, 17, C.deckEdge, sx, 20.5, -18);
-  box(group, 2, 10, 2, C.white, sx, 29.5, -18);
-  box(group, 3, 3, 3, C.lava, sx, 35, -18);
+  // Compact, aft island: it frames the deck without filling the landing shot.
+  box(group, 12, 11, 26, C.white, sx, 6.5, 52);
+  box(group, 8, 7, 13, C.deckEdge, sx, 16, 52);
+  box(group, 1.6, 8, 1.6, C.white, sx, 24, 52);
+  box(group, 2.6, 2.6, 2.6, C.lava, sx, 29, 52);
   // Small teal deck-edge blocks were removed: they cluttered the runway edge.
   return { group, bow, frame };
+}
+
+/** Red suspension bridge across the channel beside the ring course. */
+function addRedBridge(root) {
+  // Farther down the course than the village: the whole span and its cables sit
+  // inside both the hero chase frame and the ring-mouth frame.
+  const z = 1250;
+  const west = -356, east = -180;
+  const deckY = 20;
+  box(root, east - west, 2.6, 13, C.roofRed, (west + east) / 2, deckY, z);
+  for (const x of [west, east]) {
+    const islet = new T.Mesh(new T.ConeGeometry(21, 16, 8),
+      new T.MeshBasicMaterial({ color: new T.Color().setRGB(...C.sand.map((v) => v / 255)), side: T.DoubleSide }));
+    islet.position.set(x, 7, z);
+    root.add(islet);
+    box(root, 3.4, 38, 3.4, C.white, x, deckY + 19, z);
+    box(root, 10, 2.4, 15, C.roofRed, x, deckY + 38, z);
+  }
+  // Two sagging cables and their hangers, drawn as real line geometry.
+  const positions = [];
+  const sag = (t) => deckY + 34 - Math.sin(t * Math.PI) * 15;
+  for (const side of [-6.5, 6.5]) {
+    for (let i = 0; i < 24; i += 1) {
+      const t0 = i / 24, t1 = (i + 1) / 24;
+      const x0 = west + (east - west) * t0, x1 = west + (east - west) * t1;
+      positions.push(x0, sag(t0), z + side, x1, sag(t1), z + side);
+      if (i % 3 === 0) positions.push(x0, sag(t0), z + side, x0, deckY + 2, z + side);
+    }
+  }
+  const geometry = new T.BufferGeometry();
+  geometry.setAttribute('position', new T.Float32BufferAttribute(positions, 3));
+  root.add(new T.LineSegments(geometry,
+    new T.LineBasicMaterial({ color: 0xF5E6C8, transparent: true, opacity: 0.78 })));
+}
+
+/** Island runway and control tower, readable from the hero chase view. */
+function addIslandRunway(root, x, z, y) {
+  box(root, 186, 1.4, 22, C.sand, x, y + 1, z);
+  for (let i = -3; i <= 3; i += 1) box(root, 13, 0.35, 5, C.white, x + i * 24, y + 1.9, z);
+  box(root, 4, 0.4, 20, C.roofRed, x - 88, y + 1.9, z);
+  box(root, 13, 28, 13, C.white, x + 26, y + 15, z + 44);
+  box(root, 20, 4, 20, C.roofRed, x + 26, y + 32, z + 44);
+}
+
+/** Layered drifting smoke above the volcano, never a plain grey cone. */
+function addVolcanoSmoke(root) {
+  const smoke = new T.Group();
+  for (let i = 0; i < 9; i += 1) {
+    const puff = new T.Mesh(new T.SphereGeometry(1, 8, 6), new T.MeshBasicMaterial({
+      color: new T.Color().setRGB(...(i % 2 ? C.smoke : C.smoke2).map((v) => v / 255)),
+      transparent: true, opacity: 0.40 - i * 0.018, depthWrite: false,
+    }));
+    puff.position.set(VOLCANO.x + 26 + i * 5 + Math.sin(i * 1.7) * 7,
+      VOLCANO.height + 14 + i * 24, VOLCANO.z + 12 + i * 2);
+    puff.scale.set(15 + i * 2.1, 10 + i * 1.4, 15 + i * 2.1);
+    smoke.add(puff);
+  }
+  root.add(smoke);
+}
+
+/** One carrier escort on the route, close enough to read as a ship. */
+function addEscortShip(root, frame) {
+  const ship = new T.Group();
+  // Port side of the carrier: visible beside the deck on final without hiding
+  // the island superstructure on the starboard edge.
+  ship.position.set(CARRIER.x - frame.right.x * 62, 0, CARRIER.z - frame.right.z * 62);
+  ship.rotation.y = frame.heading;
+  box(ship, 24, 10, 104, C.hull, 0, 7, 0);
+  box(ship, 26, 1.4, 94, C.deck, 0, 12.6, 0);
+  box(ship, 13, 13, 15, C.white, 0, 20, -20);
+  box(ship, 2.2, 13, 2.2, C.white, 0, 32, -20);
+  box(ship, 3.4, 3.4, 3.4, C.lava, 0, 39, -20);
+  root.add(ship);
 }
 
 function makeRing(radius, dir, color, opacity, glow = false, tube = glow ? 2.6 : 2.1) {
@@ -327,14 +433,31 @@ export function buildWorld(seed = 20261126) {
       box(landmarks, 7, 6, 7, C.white, l.x, l.y + 52, l.z);
     }
     for (const house of detail.houses ?? []) {
-      box(landmarks, house.w, house.h, house.w, house.i % 3 === 0 ? C.town : C.townRoof,
-        house.x, detail.island.h + house.h / 2, house.z);
+      const houseTop = detail.island.h + house.h;
+      box(landmarks, house.w, house.h, house.w, C.town, house.x, houseTop - house.h / 2, house.z);
+      // Gabled red roofs give the village a coral silhouette at thumbnail size.
+      const hw = house.w / 2 + 1.4;
+      const apex = { x: house.x, y: houseTop + house.w * 0.44, z: house.z };
+      const corners = [
+        { x: house.x - hw, y: houseTop, z: house.z - hw },
+        { x: house.x + hw, y: houseTop, z: house.z - hw },
+        { x: house.x + hw, y: houseTop, z: house.z + hw },
+        { x: house.x - hw, y: houseTop, z: house.z + hw },
+      ];
+      for (let k = 0; k < 4; k += 1) {
+        tri(land, apex, corners[k], corners[(k + 1) % 4], C.roofRed);
+      }
     }
   }
   root.add(meshOf(land), landmarks);
 
   const carrier = addCarrier();
   root.add(carrier.group, carrier.bow);
+  addRedBridge(root);
+  addIslandRunway(root, -470, 1180, 20);
+  addIslandRunway(root, -680, 1620, 20);
+  addVolcanoSmoke(root);
+  addEscortShip(root, carrier.frame);
 
   const rings = RINGS.map((r, i) => {
     const dir = ringDirection(i);

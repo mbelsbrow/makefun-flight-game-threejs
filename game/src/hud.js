@@ -1,8 +1,8 @@
-// HUD v10: one 600px centred top pill (TIMER | RING | HEADING | NEXT RING | SCORE),
-// a transparent short compass strip under it, and two 55%-height side tapes. The next
-// ring is marked by a diamond and a dotted racing line; distance lives only in the pill.
+// HUD v10 plus density pass: the locked 600px top pill, compass strip and side tapes
+// stay; the mission card, boxed tape readouts, radar, consumable bars, ring label and
+// tower callout ADD real-state context without moving any locked element.
 
-import { COLOR, DESIGN_H, DESIGN_W, MISSIONS, PLANES, RINGS } from './config.js';
+import { DESIGN_H, DESIGN_W, MISSIONS, PLANES, RINGS } from './config.js';
 import { forwardFrom, project } from './math3d.js';
 import { targetFor } from './world.js';
 
@@ -16,6 +16,11 @@ export function hudButtons() {
     { id: 'cam', x: 108, y: DESIGN_H - 46, w: 70, h: 26, label: 'CAM' },
   ];
 }
+
+// New panels sit in the empty corners: bars above the buttons, radar above the hints.
+const RADAR = { cx: 1132, cy: 600, r: 54, range: 620 };
+// y=576 keeps the panel below the 558px tape, with a clear gap above the buttons.
+const BARS = { x: 20, y: 576, w: 150, h: 10, gap: 12 };
 
 function roundRect(ctx, x, y, w, h, r) {
   ctx.beginPath();
@@ -72,7 +77,36 @@ export function hudValues(state, world) {
     score: `${Math.round(state.score)}`,
     alt: Math.round(state.plane.pos.y),
     spd: Math.round(state.plane.speed / 0.514444),
+    mission: `NUSANTARA SKY RUN — RING ${state.ringIndex}/8`,
+    ringLabel: `RING ${state.ringIndex}/8 · ${distance}M`,
+    thr: Math.round(state.plane.throttle * 100),
+    fuel: Math.round(state.plane.fuel * 100),
+    hull: Math.round((1 - state.plane.wingDamage) * 100),
+    atc: state.ringIndex >= 8
+      ? `TOWER  ${state.plane.planeId.toUpperCase()}  FINAL  ${state.landing.sink.toFixed(1)}M/S SINK  ${distance}M`
+      : `TOWER  ${state.plane.planeId.toUpperCase()}  RING ${state.ringIndex}/8  ${distance}M  ${Math.round(state.plane.pos.y)}M`,
   };
+}
+
+/** Bearings and ranges of the real remaining gates, relative to the flown heading. */
+export function radarBlips(state, world, rc = RADAR) {
+  const count = Math.min(4, Math.max(0, world.rings.length - state.ringIndex));
+  const blips = [];
+  for (let i = 0; i < count; i += 1) {
+    const ring = world.rings[state.ringIndex + i];
+    const dx = ring.x - state.plane.pos.x;
+    const dz = ring.z - state.plane.pos.z;
+    const dist = Math.hypot(dx, dz);
+    const bearing = Math.atan2(dx, dz) - state.plane.heading;
+    const rr = Math.min(rc.r - 9, (dist / rc.range) * (rc.r - 9));
+    blips.push({
+      index: state.ringIndex + i, dist: Math.round(dist),
+      x: rc.cx + Math.sin(bearing) * rr,
+      y: rc.cy - Math.cos(bearing) * rr,
+      current: i === 0,
+    });
+  }
+  return blips;
 }
 
 function topPill(ctx, state, world) {
@@ -273,14 +307,26 @@ export function hudGeometry(state, cam, world) {
     spd: { numberY: 720 - Math.min(kt, 160) / 160 * height + 5, fillTop: 720 - Math.min(kt, 160) / 160 * height,
       tapeTop: cy - height / 2, tapeBottom: cy + height / 2 },
     nav: nav ? { ringX: nav.r.x, ringY: nav.r.y, diamondX: nav.diamond.x, diamondY: nav.diamond.y,
-      noseX: nav.nose.x, noseY: nav.nose.y, visible: nav.nose.visible } : null,
+      noseX: nav.nose.x, noseY: nav.nose.y, visible: nav.nose.visible,
+      label: `RING ${state.ringIndex}/8 · ${Math.round(Math.hypot(
+        (world.rings[state.ringIndex]?.x ?? 0) - state.plane.pos.x,
+        (world.rings[state.ringIndex]?.y ?? 0) - state.plane.pos.y,
+        (world.rings[state.ringIndex]?.z ?? 0) - state.plane.pos.z))}M` } : null,
+    radar: { ...RADAR, blips: radarBlips(state, world) },
+    bars: {
+      thr: state.plane.throttle, fuel: state.plane.fuel, hull: 1 - state.plane.wingDamage,
+      x: BARS.x, y: BARS.y, w: BARS.w,
+    },
+    mission: `NUSANTARA SKY RUN — RING ${state.ringIndex}/8`,
+    atc: hudValues(state, world).atc,
+    cockpitMfd: cockpitReadouts(state, world),
   };
 }
 
 function ringNavigation(ctx, state, cam, world) {
   const points = navigationPoints(state, cam, world);
   if (!points) return;
-  const { r, nose, diamond } = points;
+  const { ring, r, nose, diamond } = points;
   ctx.save();
   if (nose.visible) {
     ctx.setLineDash([3, 7]);
@@ -304,7 +350,108 @@ function ringNavigation(ctx, state, cam, world) {
   ctx.strokeStyle = `rgb(${CORAL})`;
   ctx.lineWidth = 1.8;
   ctx.stroke();
+  // Numbered gate tag: the active gate's real index and live range, on a dark chip.
+  const tagY = Math.max(112, diamond.y - 44);
+  const tag = `RING ${state.ringIndex}/8 · ${Math.round(Math.hypot(
+    ring.x - state.plane.pos.x, ring.y - state.plane.pos.y, ring.z - state.plane.pos.z))}M`;
+  ctx.font = '700 11px ui-monospace, Menlo, Consolas, monospace';
+  const tw = ctx.measureText(tag).width + 14;
+  roundRect(ctx, r.x - tw / 2, tagY - 13, tw, 18, 4);
+  ctx.fillStyle = 'rgba(14,17,22,0.80)';
+  ctx.fill();
+  ctx.strokeStyle = `rgba(${CORAL},0.62)`;
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  value(ctx, tag, r.x, tagY, 11, `rgb(${CREAM})`);
   ctx.restore();
+}
+
+/** Mission card under the pill: the real ring index, not a decorative label. */
+function missionCard(ctx, state, world) {
+  const text = hudValues(state, world).mission;
+  roundRect(ctx, 430, 104, 420, 26, 6);
+  ctx.fillStyle = 'rgba(14,17,22,0.66)';
+  ctx.fill();
+  ctx.strokeStyle = `rgba(${CREAM},0.22)`;
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  label(ctx, text, 640, 121, 11, `rgba(${CREAM},0.92)`, 'center', '1.1px');
+}
+
+/** Round radar: blips are projected from the real remaining gate bearings. */
+function radar(ctx, state, world, rc = RADAR) {
+  const { cx, cy, r, range } = rc;
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(14,17,22,0.72)';
+  ctx.fill();
+  ctx.strokeStyle = `rgba(${CREAM},0.42)`;
+  ctx.lineWidth = 1.2;
+  ctx.stroke();
+  for (const f of [0.36, 0.7]) {
+    ctx.beginPath();
+    ctx.arc(cx, cy, r * f, 0, Math.PI * 2);
+    ctx.strokeStyle = `rgba(${CREAM},0.16)`;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+  }
+  ctx.beginPath();
+  ctx.moveTo(cx, cy - r + 5); ctx.lineTo(cx, cy + r - 5);
+  ctx.moveTo(cx - r + 5, cy); ctx.lineTo(cx + r - 5, cy);
+  ctx.strokeStyle = `rgba(${CREAM},0.14)`;
+  ctx.stroke();
+  // Aircraft pointer always at the centre, nose up: the world turns around us.
+  ctx.beginPath();
+  ctx.moveTo(cx, cy - 7); ctx.lineTo(cx + 5, cy + 6); ctx.lineTo(cx, cy + 3); ctx.lineTo(cx - 5, cy + 6);
+  ctx.closePath();
+  ctx.fillStyle = `rgb(${CREAM})`;
+  ctx.fill();
+  for (const blip of radarBlips(state, world, rc)) {
+    ctx.beginPath();
+    ctx.arc(blip.x, blip.y, blip.current ? 4 : 2.5, 0, Math.PI * 2);
+    ctx.fillStyle = blip.current ? `rgb(${CORAL})` : `rgba(${CREAM},0.68)`;
+    ctx.fill();
+    if (blip.current) {
+      label(ctx, `${blip.index + 1}`, blip.x + 8, blip.y + 4, 9, `rgb(${CORAL})`, 'left', '0.2px');
+    }
+  }
+  label(ctx, `RDR ${range}M`, cx, cy - r - 8, 10, `rgba(${CREAM},0.82)`, 'center', '1px');
+  ctx.restore();
+}
+
+/** THR / FUEL / HULL: live lever, tank and damage state on one compact stack. */
+function consumableBars(ctx, state) {
+  const rows = [
+    ['THR', state.plane.throttle, `rgb(${TEAL})`],
+    ['FUEL', state.plane.fuel, `rgb(${CREAM})`],
+    ['HULL', 1 - state.plane.wingDamage, state.plane.wingDamage > 0 ? `rgb(${CORAL})` : `rgb(${CREAM})`],
+  ];
+  ctx.save();
+  roundRect(ctx, BARS.x - 4, BARS.y - 14, BARS.w + 8, 3 * (BARS.h + BARS.gap) + 10, 6);
+  ctx.fillStyle = 'rgba(14,17,22,0.62)';
+  ctx.fill();
+  rows.forEach(([name, frac, color], i) => {
+    const y = BARS.y + i * (BARS.h + BARS.gap);
+    label(ctx, name, BARS.x + 2, y + BARS.h - 1, 9, `rgba(${CREAM},0.78)`, 'left', '0.8px');
+    ctx.fillStyle = `rgba(${CREAM},0.16)`;
+    ctx.fillRect(BARS.x + 42, y, 88, BARS.h);
+    ctx.fillStyle = color;
+    ctx.fillRect(BARS.x + 42, y, 88 * Math.max(0, Math.min(1, frac)), BARS.h);
+    value(ctx, `${Math.round(frac * 100)}%`, BARS.x + BARS.w, y + BARS.h - 1, 11, color, 'right');
+  });
+  ctx.restore();
+}
+
+/** One tower callout, always derived from the flown state. */
+function towerLine(ctx, state, world) {
+  const cockpit = state.cameraMode === 'cockpit';
+  const y = cockpit ? 146 : DESIGN_H - 12;
+  const text = hudValues(state, world).atc;
+  roundRect(ctx, 640 - 230, y - 13, 460, 18, 5);
+  ctx.fillStyle = 'rgba(14,17,22,0.64)';
+  ctx.fill();
+  label(ctx, text, 640, y, 9.5, `rgba(${CREAM},0.9)`, 'center', '0.6px');
 }
 
 function buttons(ctx, state, options) {
@@ -414,7 +561,80 @@ function cockpitFrame(ctx) {
   ctx.restore();
 }
 
-function cockpitPanel(ctx, state) {
+/** Live ENG / ILS numbers shared by the cockpit MFD and its verification hook. */
+export function cockpitReadouts(state, world) {
+  const frame = world.frame;
+  const rx = state.plane.pos.x - frame.centre.x;
+  const rz = state.plane.pos.z - frame.centre.z;
+  const along = rx * frame.f.x + rz * frame.f.z;
+  const across = rx * frame.right.x + rz * frame.right.z;
+  const glideslope = (state.plane.pos.y - frame.centre.y) - Math.max(0, along) * 0.12;
+  const thr = state.plane.throttle;
+  return {
+    thr: Math.round(thr * 100),
+    fuel: Math.round(state.plane.fuel * 100),
+    rpm: Math.round(2200 + thr * 3400),
+    egt: Math.round(420 + thr * 260),
+    gs: glideslope.toFixed(1),
+    loc: across.toFixed(1),
+    papi: glideslope > 1 ? 'RRRR' : glideslope < -1 ? 'WWWW' : 'RRWW',
+  };
+}
+
+/** Compact MFD plus silhouettes: every number comes from the flown state. */
+function cockpitInstruments(ctx, state, world) {
+  const r = cockpitReadouts(state, world);
+  ctx.save();
+  roundRect(ctx, 712, 490, 250, 72, 7);
+  ctx.fillStyle = 'rgba(9,13,18,0.92)';
+  ctx.fill();
+  ctx.strokeStyle = `rgba(${CORAL},0.42)`;
+  ctx.lineWidth = 1.2;
+  ctx.stroke();
+  label(ctx, 'MFD  ENG / ILS', 837, 505, 9, `rgba(${CREAM},0.68)`, 'center', '1px');
+  label(ctx, `THR ${String(r.thr).padStart(3, ' ')}%`, 724, 521, 11, `rgb(${TEAL})`, 'left', '0.6px');
+  label(ctx, `FUEL ${String(r.fuel).padStart(3, ' ')}%`, 724, 537, 11, `rgb(${CREAM})`, 'left', '0.6px');
+  label(ctx, `RPM ${r.rpm}`, 848, 521, 11, `rgb(${CREAM})`, 'left', '0.6px');
+  label(ctx, `EGT ${r.egt}C`, 848, 537, 11, `rgb(${CORAL})`, 'left', '0.6px');
+  label(ctx, `ILS GS ${r.gs}M  LOC ${r.loc}M  PAPI ${r.papi}`, 837, 553, 9, `rgba(${CREAM},0.86)`, 'center', '0.4px');
+  ctx.restore();
+  // A yoke at each side of the panel and a throttle lever: silhouettes only,
+  // drawn below the bars and radar so they hide no readout.
+  for (const x of [92, 1188]) {
+    ctx.save();
+    ctx.strokeStyle = 'rgba(245,230,200,0.34)';
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.ellipse(x, 682, 38, 22, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(x - 32, 682); ctx.lineTo(x + 32, 682);
+    ctx.moveTo(x, 662); ctx.lineTo(x, 700);
+    ctx.stroke();
+    ctx.fillStyle = `rgba(${CORAL},0.55)`;
+    ctx.beginPath();
+    ctx.arc(x, 682, 5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+  const leverX = 300;
+  ctx.save();
+  ctx.strokeStyle = 'rgba(245,230,200,0.4)';
+  ctx.lineWidth = 6;
+  ctx.beginPath();
+  ctx.moveTo(leverX, 714);
+  ctx.lineTo(leverX + 16 - state.plane.throttle * 22, 682);
+  ctx.stroke();
+  ctx.fillStyle = `rgb(${CORAL})`;
+  ctx.beginPath();
+  ctx.arc(leverX + 16 - state.plane.throttle * 22, 682, 7, 0, Math.PI * 2);
+  ctx.fill();
+  label(ctx, 'THR', leverX, 700, 8, `rgba(${CREAM},0.5)`, 'center', '0.6px');
+  ctx.restore();
+}
+
+function cockpitPanel(ctx, state, world) {
   const y = DESIGN_H * 0.73;
   const grad = ctx.createLinearGradient(0, y - 24, 0, DESIGN_H);
   grad.addColorStop(0, 'rgba(14,17,22,0.55)');
@@ -511,6 +731,7 @@ function cockpitPanel(ctx, state) {
   value(ctx, `${th}%`, 455, DESIGN_H - 43, 15, `rgb(${TEAL})`);
   label(ctx, `HDG ${String(Math.round((state.plane.heading * 180 / Math.PI + 360) % 360)).padStart(3, '0')}`,
     830, DESIGN_H - 46, 12, `rgb(${CREAM})`, 'center', '1px');
+  cockpitInstruments(ctx, state, world);
 }
 
 function landingGuide(ctx, state, world) {
@@ -616,12 +837,18 @@ function overlay(ctx, state, options) {
 export function drawHUD(ctx, state, world, cam, options = {}) {
   topPill(ctx, state, world);
   compassStrip(ctx, state);
+  missionCard(ctx, state, world);
   altitudeTape(ctx, state);
   speedTape(ctx, state);
   ringNavigation(ctx, state, cam, world);
-  if (state.cameraMode === 'cockpit') cockpitPanel(ctx, state);
+  if (state.cameraMode === 'cockpit') cockpitPanel(ctx, state, world);
+  // The panel is opaque: draw the density readouts after it so they stay live in
+  // every camera. In cockpit the radar shifts right, clear of the SPD gauge.
+  consumableBars(ctx, state);
+  radar(ctx, state, world, state.cameraMode === 'cockpit' ? { ...RADAR, cx: 1160, cy: 594 } : RADAR);
   if (state.ringIndex >= 8 && state.phase !== 'done') landingGuide(ctx, state, world);
   buttons(ctx, state, options);
+  towerLine(ctx, state, world);
   overlay(ctx, state, options);
   if (state.effects.ringFlash > 0) {
     ctx.save();

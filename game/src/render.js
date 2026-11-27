@@ -35,9 +35,10 @@ function createSky() {
         col += vec3(1.0, 0.82, 0.56) * pow(sunAngle, 32.0) * 0.10;
         col += vec3(1.0, 0.96, 0.82) * pow(sunAngle, 600.0) * 0.85;
         float band = sin(d.x * 8.0 + d.y * 21.0) * sin(d.z * 6.5 - d.y * 12.0);
-        float cloud = smoothstep(0.52, 0.86, band) * smoothstep(0.015, 0.16, d.y) *
+        float cloud = smoothstep(0.48, 0.84, band) * smoothstep(0.015, 0.16, d.y) *
                       (1.0 - smoothstep(0.36, 0.72, d.y));
-        col = mix(col, vec3(1.0, 0.89, 0.76), cloud * 0.24);
+        col = mix(col, vec3(1.0, 0.89, 0.76), cloud * 0.26);
+
         gl_FragColor = vec4(col, 1.0);
       }
     `,
@@ -226,6 +227,23 @@ function createPlaneModel() {
   prop.add(solidMesh(blades, propMat));
   group.add(prop);
 
+  // A faint disc of prop wash makes the two-blade prop read as turning at speed,
+  // and real navigation lamps pick out the wing tips and tail in the chase view.
+  const wash = new T.Mesh(
+    new T.CircleGeometry(2.05, 20),
+    new T.MeshBasicMaterial({ color: 0xF5E6C8, transparent: true, opacity: 0.16, depthWrite: false, side: T.DoubleSide }),
+  );
+  wash.position.z = 6.34;
+  group.add(wash);
+  const lamp = (color, x, y, z, size) => {
+    const mesh = new T.Mesh(new T.SphereGeometry(size, 8, 6), new T.MeshBasicMaterial({ color }));
+    mesh.position.set(x, y, z);
+    group.add(mesh);
+  };
+  lamp(0xFF6B4A, -7.24, 0.58, 1.02, 0.24);
+  lamp(0x6FE8C2, 7.24, 0.58, 1.02, 0.24);
+  lamp(0xF5E6C8, 0, 2.18, -6.30, 0.19);
+
   // Gear is only shown on final approach; wheels stay round, struts are slim.
   const gear = new T.Group();
   for (const side of [-1, 1]) {
@@ -239,7 +257,7 @@ function createPlaneModel() {
   }
   gear.visible = false;
   group.add(gear);
-  return { group, prop, gear, body, bodyMats: [body, bodyFlat], accent };
+  return { group, prop, wash, gear, body, bodyMats: [body, bodyFlat], accent };
 }
 
 function createTrail(color, opacity) {
@@ -289,10 +307,10 @@ export function createRenderer(hudCanvas) {
   renderer.setClearColor(0x2A6F88, 1);
 
   const scene = new T.Scene();
-  scene.fog = new T.Fog(0xD6A078, 480, 2600);
-  scene.add(new T.HemisphereLight(0xFFE3B8, 0x0C3B45, 0.92));
-  scene.add(new T.AmbientLight(0xFFF0DC, 0.42));
-  const sun = new T.DirectionalLight(0xFFD5A4, 1.35);
+  scene.fog = new T.Fog(0xE7B58B, 560, 2800);
+  scene.add(new T.HemisphereLight(0xFFE3B8, 0x145160, 1.05));
+  scene.add(new T.AmbientLight(0xFFF0DC, 0.56));
+  const sun = new T.DirectionalLight(0xFFD5A4, 1.70);
   sun.position.set(SUN_DIR.x * 1200, SUN_DIR.y * 1200 + 500, SUN_DIR.z * 1200);
   scene.add(sun);
   const sky = createSky();
@@ -393,7 +411,7 @@ export function createRenderer(hudCanvas) {
       V(cam.right).negate(), V(cam.up), V(cam.forward).negate(),
     ));
     sky.position.copy(camera.position);
-    scene.fog.color.setHex(0xD6A078);
+    scene.fog.color.setHex(0xE7B58B);
 
     if (world) {
       world.glare.material.uniforms.uCam.value.copy(camera.position);
@@ -415,6 +433,7 @@ export function createRenderer(hudCanvas) {
       V(basis.right), V(basis.up), V(basis.f),
     ));
     model.prop.rotation.z = state.step * 0.42 + state.plane.speed * 0.015;
+    model.wash.visible = state.cameraMode !== 'cockpit' && state.plane.speed > 35 * 0.514444;
     model.gear.visible = Boolean(state.plane.gearDown);
     const paint = PAINTS.find((p) => p.id === state.paint) ?? PAINTS[0];
     // Keep the selected paint but warm it down to cream so the fuselage reads
