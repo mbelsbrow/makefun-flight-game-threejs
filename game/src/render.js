@@ -266,7 +266,12 @@ function profileCamera(state, w, h) {
   const right = norm(cross({ x: 0, y: 1, z: 0 }, forward));
   const up = cross(forward, right);
   const focal = h / (2 * Math.tan((58 * Math.PI) / 360));
-  return { pos, forward, right, up, focal, cx: w / 2, cy: h * 0.60, mode: state.cameraMode };
+  // A staged off-axis lens shift keeps the oblique airframe and the gate on the
+  // same part of the screen without moving the flown plane, the gate or the HUD.
+  return {
+    pos, forward, right, up, focal,
+    cx: spec.cx ?? w / 2, cy: spec.cy ?? h * 0.60, mode: state.cameraMode,
+  };
 }
 
 export function createRenderer(hudCanvas) {
@@ -375,6 +380,9 @@ export function createRenderer(hudCanvas) {
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
     camera.projectionMatrix.elements[9] = 2 * (cam.cy / h - 0.5);
+    // Match a horizontal lens shift as well: project() puts the principal point
+    // at cam.cx, so the mirrored WebGL frustum needs m8 = 1 - 2*cx/w.
+    camera.projectionMatrix.elements[8] = 1 - (2 * cam.cx) / w;
     // math3d's (right, up, forward) basis is left-handed when mapped to a WebGL
     // camera; build a proper right-handed basis and reflect clip X so the image
     // matches the locked HUD projection exactly. All scene materials are DoubleSide.

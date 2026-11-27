@@ -52,18 +52,21 @@ export function stageShot(name, state, world) {
     state.effects.ringFlash = 0;
     state.cameraMode = 'chase';
     alignCamera(state, world);
-    // Staged side-profile rig: the boom sits ~70 m out to the aircraft's right
-    // and ~25 m behind it, aimed just left of the gate. That gives a ~70° side
-    // view where fuselage, wings and fin all read, with the large coral annulus
-    // near frame centre and the nose pointing into it. Only this camera moves;
-    // the flown state, gate and flight model are untouched.
+    // Staged ring-mouth rig. The boom sits 18 m behind the aircraft and 2.6 m
+    // to its left; the view aims 60 m past the gate, and a horizontal lens shift
+    // brings the oblique airframe back onto the gate. This is the honest Canvas
+    // composition: a 496 px-wide level side profile whose nose meets the ring
+    // centre, with the large round annulus still centred in frame. Only the
+    // camera moves; the flown state, gate and flight model are untouched.
     const t = targetFor(state, world);
     state.camera = {
       profile: true,
-      distance: 26.1,
-      side: 76.49,
-      lift: 2.23,
-      look: { x: t.x - 10, y: t.y, z: t.z },
+      distance: 17.94,
+      side: -2.59,
+      lift: 1.5,
+      look: { x: t.x - 5.7, y: t.y - 5.6, z: t.z + 59.9 },
+      cx: 583,
+      cy: 392,
     };
     return state;
   }
