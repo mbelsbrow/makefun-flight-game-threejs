@@ -72,7 +72,9 @@ export function stageShot(name, state, world) {
       return along > -42 && s.plane.pos.y < frame.centre.y + 16;
     });
     state.landingShot = true;
-    state.camera = { distance: 72, lift: 12, look: { ...frame.centre } };
+    // Keep the deck/runway framing unchanged: side=0 disables the 3/4 chase
+    // offset used by the hero and ring-pass shots.
+    state.camera = { distance: 72, lift: 12, look: { ...frame.centre }, side: 0 };
     state.cameraMode = 'chase';
     alignCamera(state, world);
     return state;

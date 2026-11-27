@@ -388,13 +388,15 @@ function cockpitFrame(ctx) {
   const top = 122;
   const bottom = 497;
   for (const x of [170, 1098]) {
-    const grad = ctx.createLinearGradient(x, 0, x + 11, 0);
-    grad.addColorStop(0, 'rgba(10,13,18,0.62)');
-    grad.addColorStop(1, 'rgba(10,13,18,0.28)');
+    // Slim, dark-but-not-black pillars: the old 11 px near-black bars were too
+    // heavy; 6 px at lower alpha keeps the framing without masking the view.
+    const grad = ctx.createLinearGradient(x, 0, x + 6, 0);
+    grad.addColorStop(0, 'rgba(28,36,44,0.44)');
+    grad.addColorStop(1, 'rgba(28,36,44,0.14)');
     ctx.fillStyle = grad;
-    ctx.fillRect(x, top, 11, bottom - top);
-    ctx.fillStyle = `rgba(${CREAM},0.10)`;
-    ctx.fillRect(x + 10, top, 1, bottom - top);
+    ctx.fillRect(x, top, 6, bottom - top);
+    ctx.fillStyle = `rgba(${CREAM},0.07)`;
+    ctx.fillRect(x + 6, top, 1, bottom - top);
   }
   // Glare shield: a low brow that follows the panel curve, below the ring,
   // volcano and islands and above the gauge faces.
@@ -537,9 +539,16 @@ function landingGuide(ctx, state, world) {
   ctx.fillRect(cx - 8, gsY - 2, 16, 4);
   label(ctx, 'ILS', cx, cy - 62, 10, `rgba(${CREAM},0.8)`, 'center', '1.5px');
   if (state.landing.armed && p.y < frame.centre.y + 18 && along > -45) {
-    const pulse = 0.7 + 0.3 * Math.sin(state.step * 0.16);
+    const pulse = 0.82 + 0.18 * Math.sin(state.step * 0.16);
     ctx.globalAlpha = pulse;
-    label(ctx, 'FLARE', cx, cy - 96, 28, `rgb(${CORAL})`, 'center', '2px');
+    // Dark chip keeps FLARE legible where palms/the arch cross the sky.
+    roundRect(ctx, cx - 76, cy - 122, 152, 34, 7);
+    ctx.fillStyle = 'rgba(14,17,22,0.78)';
+    ctx.fill();
+    ctx.strokeStyle = `rgba(${CORAL},0.55)`;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    label(ctx, 'FLARE', cx, cy - 100, 26, `rgb(${CORAL})`, 'center', '2px');
     label(ctx, 'HOLD SINK 2–5 M/S', cx, cy - 78, 10, `rgba(${CREAM},0.9)`, 'center', '1px');
   }
   ctx.restore();

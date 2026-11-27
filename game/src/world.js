@@ -159,20 +159,19 @@ function addIsland(acc, island) {
   return null;
 }
 
-function addSea(seed) {
-  const rng = makeRng(seed + 900);
+function addSea() {
   const acc = accumulator();
   const step = 210;
+  // One calm teal across the whole water: the old per-cell three-tone choice
+  // read as a checkered/noisy sparkle grid at chase-camera distance.
   for (let x = -1680; x < 1690; x += step) {
     for (let z = -630; z < 2940; z += step) {
-      const pick = rng();
-      const color = pick < 0.33 ? C.seaA : pick < 0.66 ? C.seaB : C.seaC;
       const a = { x, y: 0, z };
       const b = { x: x + step, y: 0, z };
       const c = { x: x + step, y: 0, z: z + step };
       const d = { x, y: 0, z: z + step };
-      tri(acc, a, b, c, color);
-      tri(acc, a, c, d, color);
+      tri(acc, a, b, c, C.seaA);
+      tri(acc, a, c, d, C.seaA);
     }
   }
   // The mirrored HUD projection can leave sea facets facing away from the sun;
@@ -211,9 +210,13 @@ function addSunGlare() {
         vec3 toPoint = normalize(vec3(vWorld.x - uCam.x, 0.0, vWorld.z - uCam.z));
         vec3 sunFlat = normalize(vec3(sun.x, 0.0, sun.z));
         float band = pow(max(dot(toPoint, sunFlat), 0.0), 9.0);
-        float shimmer = 0.52 + 0.48 * sin(vWorld.x * 0.055) * sin(vWorld.z * 0.041);
-        float intensity = clamp(alignment * band * shimmer * 0.72, 0.0, 1.0);
-        gl_FragColor = vec4(vec3(1.0, 0.72, 0.42) * intensity, intensity * 0.9);
+        // Soft, sparse glints only inside the sun band; no sine product at
+        // grid frequency, so the water reads as calm teal with a warm glare.
+        float wave = sin(vWorld.x * 0.012 + vWorld.z * 0.009) *
+                     sin(vWorld.z * 0.010 - vWorld.x * 0.006);
+        float glint = smoothstep(0.88, 0.98, wave) * 0.16;
+        float intensity = clamp(alignment * band * (0.58 + glint) * 0.62, 0.0, 1.0);
+        gl_FragColor = vec4(vec3(1.0, 0.74, 0.46) * intensity, intensity * 0.82);
       }
     `,
     transparent: true,
@@ -286,20 +289,18 @@ function addCarrier() {
   box(group, 10, 8, 17, C.deckEdge, sx, 20.5, -18);
   box(group, 2, 10, 2, C.white, sx, 29.5, -18);
   box(group, 3, 3, 3, C.lava, sx, 35, -18);
-  for (let z = -L + 16; z < L; z += 38) {
-    box(group, 3, 2, 3, C.teal, -W + 4, 1, z);
-    box(group, 3, 2, 3, C.teal, W - 4, 1, z);
-  }
+  // Small teal deck-edge blocks were removed: they cluttered the runway edge.
   return { group, bow, frame };
 }
 
-function makeRing(radius, dir, color, opacity, glow = false) {
+function makeRing(radius, dir, color, opacity, glow = false, tube = glow ? 2.6 : 2.1) {
+  // Unlit coral keeps the locked #FF6B4A true under the warm scene lights;
+  // the halo is a thin additive coral bloom, not a gold/cream wash.
   const ring = new T.Mesh(
-    new T.TorusGeometry(radius, glow ? 3.5 : 2.1, 6, 26),
-    new T.MeshLambertMaterial({
-      color, emissive: new T.Color(0x6B2412), emissiveIntensity: 0.55,
-      transparent: true, opacity, depthWrite: !glow, side: T.DoubleSide,
-      blending: glow ? T.AdditiveBlending : T.NormalBlending,
+    new T.TorusGeometry(radius, tube, 6, 26),
+    new T.MeshBasicMaterial({
+      color, transparent: true, opacity, depthWrite: !glow, side: T.DoubleSide,
+      blending: glow ? T.AdditiveBlending : T.NormalBlending, fog: false,
     }),
   );
   const heading = Math.atan2(dir.x, dir.z);
@@ -310,7 +311,7 @@ function makeRing(radius, dir, color, opacity, glow = false) {
 export function buildWorld(seed = 20261126) {
   const T3 = T;
   const root = new T3.Group();
-  const sea = addSea(seed);
+  const sea = addSea();
   const glare = addSunGlare();
   root.add(sea, glare);
 
@@ -341,7 +342,7 @@ export function buildWorld(seed = 20261126) {
   });
   const ringMeshes = rings.map((ring, i) => {
     const bright = makeRing(ring.radius, ring.dir, 0xFF6B4A, i === 0 ? 1 : 0.62);
-    const halo = makeRing(ring.radius, ring.dir, 0xFFB27A, 0.14, true);
+    const halo = makeRing(ring.radius, ring.dir, 0xFF6B4A, 0.10, true);
     const group = new T3.Group();
     group.position.set(ring.x, ring.y, ring.z);
     group.add(bright, halo);
@@ -350,7 +351,8 @@ export function buildWorld(seed = 20261126) {
   });
   const aim = new T3.Group();
   aim.position.set(carrier.frame.aim.x, carrier.frame.aim.y, carrier.frame.aim.z);
-  const aimRing = makeRing(13, carrier.frame.f, 0xF5E6C8, 0.8);
+  // Final approach ring: thin coral instead of the odd white arch.
+  const aimRing = makeRing(12, carrier.frame.f, 0xFF6B4A, 0.78, false, 1.1);
   aim.add(aimRing);
   aim.visible = false;
   root.add(aim);

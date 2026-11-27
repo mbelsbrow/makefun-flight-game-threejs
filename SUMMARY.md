@@ -1,142 +1,87 @@
-# Nusantara Sky Run — Three.js rebuild summary
+# Nusantara Sky Run — Three.js rebuild summary (plane-fix round)
 
-Attempt 2, 27 Nov 2026. This repository is a **separate Three.js WebGL attempt** copied from
-the fixed Canvas 2D build. The Canvas version in
-`/data/home/makefun-opencode/bounties/makefun-flight-game/` was treated as the safe fallback
-and was never written to by this attempt. Gameplay, scoring, three planes, missions, seeded
-staging and the locked HUD v10 are unchanged; only the renderer and world geometry are new.
+HEAD `cb03451` was the pre-fix Three.js build (harness 29/29, keyboard 10/10,
+dossier SHA-256 `95fd95dc7cd2f1d818a9cd30a6efc98d46ff569fa5fd351096e17cf2de812db0`).
+This round applies fixes 1–6 from `FIX-BRIEF.md` and leaves section 7 untouched:
+HUD v10 layout, flight model, scoring, three planes, missions, hero true chase,
+ring-pass before gate 3 and landing staging are all unchanged. The Canvas repo
+was not written to, bundled, checked or submitted; no CDN, dependencies or
+AI-generated image assets were added. The Canvas screenshots were **not** read —
+the direct Canvas comparison remains with the coordinator; all comparisons here
+are against this repo's own pre-fix screenshots from `HEAD`.
 
 ## What changed, file by file
 
-**Preserved Three.js work from the interrupted first attempt, resumed and finished:**
-
 | File | Change |
 | --- | --- |
-| `game/index.html` | Loads `./vendor/three.min.js` before `./src/main.js`; HUD canvas stays `#game`. |
-| `game/style.css` | Adds the WebGL `#scene` canvas behind the transparent HUD canvas (`#game`), both fixed full-screen. |
-| `game/src/render.js` | Real `THREE.WebGLRenderer` (antialias, `preserveDrawingBuffer`, pixel ratio 1); procedural shader sky (amber/coral/dusk, sun disc, thin cloud bands), warm sun + hemisphere + ambient fill, warm fog; primitive prop plane (fuselage, wings, tail, canopy, paint stripe, spinning prop, gear), cream trails, ghost and burst; chase/cockpit camera via `makeCamera`; overlays the **untouched** `drawHUD` Canvas 2D HUD. Fixes made during this resume: add `world.root` to the scene, rebuild a right-handed camera basis with mirrored clip X, `DoubleSide` materials, `MeshBasicMaterial` for sea/landmarks so the mirrored projection keeps true colours, higher sky tessellation, extra ambient fill, narrower sun glare. |
-| `game/src/world.js` | Three.js meshes for the teal flat-shaded sea, procedural sun-glare shader, green islands with palms, volcano + lava, lighthouse, coastal town, carrier with bright deck/runway markings and a small superstructure, 8 coral torus rings with subtle halos, and the landing aim marker. Glare shader narrowed to a band under the sun so the sea stays teal. |
-| `game/vendor/three.min.js` | Vendored Three.js min build, 608,088 bytes, loaded locally — no CDN, no network. |
-| `game/src/aircraft.js` | Deliberately deleted: the plane is now built from Three.js primitives in `render.js`. |
+| `game/src/math3d.js` | Chase camera now sits 0.21 × boom (4.83 m / **11.86°**) off-axis and 1.6 m above the aircraft, giving a 3/4 rear view while still looking along the next-ring sight line. The sight line still centres the ring; the plane moves left/lower in frame so its body is visible. The landing boom keeps `side: 0` so its framing is unchanged. Cockpit camera untouched. |
+| `game/src/render.js` | Plane model rebuilt for readability: longer/deeper cream fuselage, shaded keel, tapered tail cone + coral tip, taller coral tail fin, coral wing tips/stripes/spine, smaller translucent prop blades and coral spinner. Paint selection is preserved but warmed (`×0.92`) so the body reads cream, not all-white. The 3D best-lap ghost line was removed entirely (no concentric-circle artefact); the HUD's dotted nose-to-ring line remains the only guide. |
+| `game/src/world.js` | Rings are unlit exact coral `#FF6B4A` with a thin additive coral halo (no gold/cream emissive wash). Final approach ring is thin coral instead of the white arch. Sea is one calm teal (`#0E6670`) with soft, sparse glints only inside the sun band — no per-cell three-tone checker. Small teal deck-edge blocks removed. |
+| `game/src/hud.js` | Cockpit windscreen pillars slimmed from 11 px near-black bars to 6 px `rgba(28,36,44,0.44→0.14)`. `FLARE` now sits on a dark rounded chip with a coral outline and a less severe pulse, so it reads over palms/arch. HUD v10 geometry/layout unchanged. |
+| `game/src/shots.js` | Landing camera explicitly sets `side: 0`, preserving the deck/runway/ILS/FLARE framing and superstructure size from the locked staging. Hero and ring-pass use the shared 3/4 chase offset. |
+| `.gitignore` | Ignores the newly supplied `FIX-BRIEF.md` (instruction file, never committed). |
+| `screenshots/*.jpg` | All four staged shots re-captured from the real seeded build at 1280×720, JPEG quality 92. |
+| `SUMMARY.md` | This fix-round record. |
 
-**Synced from the fixed Canvas repo (HEAD `bfb6ae2`), verified byte-identical with `diff -q`:**
-`game/src/flight.js`, `game/src/config.js`, `game/src/rng.js`, `game/src/math3d.js`,
-`game/src/input.js`, `game/src/audio.js`, `game/src/hud.js`, `game/src/shots.js`,
-`main.ts`, `serve.ts`, `shots.json`. There were no local modifications to any sync target,
-so there were no conflicts. Nothing in `game/vendor/` or the four Three.js-owned files was
-overwritten.
+## Screenshots
 
-**Regenerated:** all four `screenshots/*.jpg` (real renders of this build).
-`README.md` and this `SUMMARY.md` document the WebGL build; instruction files
-(`THREEJS_BRIEF.md`, `BRIEF.md`, `BRIEF.b64`, `RUN_PROMPT_THREEJS.md`, `FIX_BRIEF.md`) are
-git-ignored and are never committed or copied by `main.ts`.
+All four are 1280×720 JPEG quality 92, from `?shot=…&seed=20261126` (seeded
+autopilot, real Chrome/WebGL). Each page load made **14 requests**, all to
+`http://127.0.0.1:8090/`; **zero external URLs**, **zero console errors or warnings**.
 
-`render.js` and `world.js` were revised again after the rebuild was first committed (the
-visual fixes above and a final debug-hook removal), so the build was genuinely iterated in
-later turns rather than written once.
+| File | Bytes | Staged state |
+| --- | --- | --- |
+| `screenshots/1-hero.jpg` | 108,409 | ring 4/8, 195 m, 113 kt, score 2456, 01:15, 3/4 chase; plane centre (505,476), ring centre (626,437), carrier left, volcano right. |
+| `screenshots/2-cockpit.jpg` | 109,908 | ring 3/8, 235 m, 112 kt, score 1756, 01:19, cockpit; ring (589,414), plane hidden as expected. |
+| `screenshots/3-ring-pass.jpg` | 106,584 | ring 2/8, 247 m, 114 kt, score 1093, 01:20, 3/4 chase; roll 0, ring (596,447) depth 70 m, plane level before gate 3. |
+| `screenshots/4-landing.jpg` | 100,867 | ring 8/8, 23 m, 92 kt, score 5511, 00:51; deck centreline, ILS + FLARE armed, side=0 boom 72/lift 12, superstructure unchanged. |
+
+All four are ≤256 KiB. `grep -rnE 'https?://' game/` returns no matches.
 
 ## Dossier determinism
 
 Two independent `MAKEFUN_OUTPUT_DIR` runs of `node main.ts` produced byte-identical
-`dossier.json` files (`cmp` passed, 725,667 bytes each). Both the 12 game JS files and the
-two TS entrypoints were node-checked again after the final debug-hook removal, and the
-29/29 + 10/10 harnesses were re-run against the final code.
+`dossier.json` files (`cmp` passed, 663,695 bytes each).
 
-**SHA-256:** `95fd95dc7cd2f1d818a9cd30a6efc98d46ff569fa5fd351096e17cf2de812db0`
+**New SHA-256:** `c35f0a253c2912cfc28ce3060679a1a566855989b612e1cf5c1338bdd0fc789b`
 
-This differs from the fixed Canvas dossier (`2cf9634822eb0f672f962aadc3d9629f109e18929734d38e1b4726d5760003ba`) as expected for a different renderer and screenshots.
+## Verification
 
-## Screenshots
+- **Functional harness: 29/29 PASS** (real Chrome, WebGL canvas for CAM). Notable
+  evidence: pill `{x:340,y:14,w:600,h:42}`; tapes both `y=162…558`; diamond
+  `(585.68,420.16)` = projected ring `y 446.16 − 26`; 3 gate crossings with
+  score `+588/+505/+663`; PAUSE step frozen at 675; crash respawn at ring 2;
+  three planes `52/68/46 kt` and distinct headings; 8 rings → `SAFE` landing,
+  centre 9.51 m, 90.66 kt, sink 1.98 m/s, score 7740; 14 requests, `external: []`,
+  `[]` console errors/warnings.
+- **Real-keyboard harness: 10/10 PASS** — `D` roll 1.05; `S` pitch −0.069→0.283;
+  `Shift` throttle 0.72→1; `P` pause/resume (step frozen at 120); `C` camera;
+  `R` restart; autopilot flew 8 rings and landed `SAFE` (score 7740); `R` after
+  landing; no console errors/warnings.
+- **Syntax:** `node --check` passed on `main.ts`, `serve.ts`, all 11 `game/src/*.js`
+  and `game/vendor/three.min.js`.
+- WebGL: 1280×720 `#scene`, 14 local requests per load, no external URL, no
+  console output.
 
-All are 1280×720 JPEG quality 92, captured in real Chrome from `?shot=…&seed=20261126`.
+## Visual QA per shot (pixel analysis + live projections)
 
-| File | Bytes | Staged state |
-| --- | --- | --- |
-| `screenshots/1-hero.jpg` | 116,969 | ring 4/8, 195 m, 113 kt, score 2456, 01:15, chase; carrier (469,401) left, volcano (1077,247) right, ring/plane at (640,432). |
-| `screenshots/2-cockpit.jpg` | 121,561 | ring 3/8, 235 m, 112 kt, score 1756, 01:19, cockpit; next ring projected at (589,414), plane hidden as expected in cockpit view. |
-| `screenshots/3-ring-pass.jpg` | 125,738 | ring 2/8, 247 m, 114 kt, score 1093, 01:20, chase; next ring at (640,432), depth 70 m, plane level. |
-| `screenshots/4-landing.jpg` | 109,548 | ring 8/8, 23 m, 92 kt, score 5511, 00:51; carrier deck at (640,432), depth 116 m, FLARE armed, ILS needles and bright runway markings visible. |
+Direct image display is unavailable to this model, so QA is quantitative:
+ffmpeg RGB sampling of the real JPEGs, live `makeCamera`/`project` values and
+colour counts. No Canvas screenshot was read.
 
-All four are ≤256 KiB. Each page load made **14 browser requests**, all to
-`http://127.0.0.1:8090/`, **zero external URLs**, **zero console errors or warnings**.
-`grep -rnE 'https?://' game/` returns no matches.
-
-WebGL smoke test: WebGL 2.0 (OpenGL ES 3.0 Chromium) via
-`ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero)), SwiftShader driver)`,
-1280×720 `#scene`, non-black rendered pixels, no console errors. No Canvas fallback exists in
-this directory.
-
-## Verification by element
-
-The Canvas attempt's 29-check functional harness and 10-check real-keyboard harness were
-recreated and run against **this** build. The CAM check compares the WebGL canvas
-(`#scene`) because here the HUD is a separate transparent overlay; that is the correct
-view check for this architecture.
-
-**Functional harness: 29/29 PASS** (full log reproduced in the session transcript):
-
-| Element | Result | Evidence |
-| --- | --- | --- |
-| Top pill 600×42 centred, HEADING at x=640 | PASS | `{x:340,y:14,w:600,h:42}`, `headingGroupX:640` |
-| Initial timer/ring/score | PASS | `01:30`, `0/8`, `0` |
-| ALT/SPD numbers equal real state | PASS | `alt:330 = round(330.0)`, `spd:114 = round(113.92)` |
-| ALT and SPD tapes aligned | PASS | both `tapeTop:162`, `tapeBottom:558` (396 px) |
-| TIMER runs | PASS | `01:30 → 01:28` after 180 frames |
-| NEXT RING distance decreases | PASS | `210 m → 35 m` |
-| Diamond above actual next ring | PASS | diamond `(640,402.17)`, projected ring `(640,428.17)` = `y−26` |
-| Dotted line nose → ring | PASS | nose `(640,419.81)`, ring `(640,428.17)` |
-| Pitch responds | PASS | `-0.032 → -0.44 → +0.44` |
-| Roll responds | PASS | `0 → +1.05 → -1.05` |
-| Rudder/bank turns heading | PASS | `0 → 0.778 → -0.079 rad` |
-| Throttle changes speed | PASS | throttle `0.72 → 1 → 0.05`, SPD `114 → 138 → 49` |
-| SPD fill follows speed | PASS | fill top `438.05 → 378.45 → 597.82` |
-| ALT follows altitude | PASS | `319 → 282` |
-| Heading + compass scroll | PASS | heading `0° → 44.56°`, `030` tick `x 813.1 → 556.0` |
-| Ring counter only on real gates | PASS | 3 crossings at `t=3.7, 7.4, 11.3`, score `+588/+505/+663` |
-| Crossing inside gate radius | PASS | all 3 gate-crossing positions within `radius+20 m` |
-| PAUSE freezes sim | PASS | step `675`, time `11.25`, position/score unchanged |
-| CAM switches view | PASS | WebGL canvas data changed; `cockpit`, chase ≈507 kB vs cockpit ≈520 kB |
-| Crash respawns, not game over | PASS | `crashed → fly`, `crashCount 1` |
-| Respawn at last ring | PASS | ring index `2`, anchor `(-45,282,420)`, distance <34 m |
-| Crash costs score only | PASS | `1093 → 993`, still flying |
-| Three planes differ | PASS | `laju/garuda/gajah`: minKt `52/68/46`, rollRate `2.65/1.75/1.05` |
-| Same inputs, different trajectories | PASS | headings `0.429/0.259/0.300`, z `116.7/181.2/130.9` |
-| Paint + mission change state | PASS | paint `teal`, time trial `65 s`, carrier qual `100 s` |
-| 8 rings then graded landing | PASS | grade `SAFE`, `+2229`, centre `9.51 m`, speed `90.66 kt`, sink `1.98 m/s`, score `7740` |
-| Restart resets run | PASS | ring `0/8`, score `0`, timer `01:30`, phase `fly` |
-| No external requests | PASS | 14 requests, `external: []` |
-| No console errors/warnings | PASS | `[]` |
-
-**Real-keyboard harness: 10/10 PASS** — real key events through `input.js`: `D` roll `1.05`;
-`S` pitch `-0.069 → 0.283`; `Shift` throttle `0.72 → 1`; `P` pauses (step frozen at `120`) and
-resumes; `C` switches to cockpit; `R` restarts; autopilot flew all eight rings and landed
-`SAFE` with score `7740`; `R` restarts after landing; no console errors/warnings.
-
-**Syntax:** `node --check` passed on `main.ts`, `serve.ts` and all 12 game `*.js` files
-(including `vendor/three.min.js`).
-
-**Visual QA (pixel analysis + live projections; no direct vision available to this model):**
-no giant-triangle artefacts — the sun disc is a ~40 px white core with a smooth glow, the
-cream plane is a compact shape near `(640,432)`, and the sea/land meshes are tessellated
-(29,644–33,492 triangles per frame, 66–90 draw calls). HUD geometry is inside the frame in
-all four shots: pill `(340,14,600,42)`, tapes `y=162…558`, nav marker 26 px above the ring;
-the landing shot shows 451 coral `FLARE` text pixels and bright deck markings (61,772 cream
-pixel samples). The ASCII colour maps show a smooth amber/coral sky, teal lower frame
-(68–78% of the lower region), green islands and no clipped text.
+| Shot | Evidence |
+| --- | --- |
+| 1-hero | Camera 11.86° off-axis; plane body (505,476), tail fin (460,373), tail cone (428,517), nose (540,458), wings (303→711) — a fuselage line and fin rather than a wing bar; plane-box coral samples 7,604 vs 322 pre-fix, cream 3,085. Ring annulus: coral 4,361 vs 485 pre-fix, cream 503 vs 3,327 — ring is coral. Sea patch dominated by one teal bucket (4,26,28 ≈ `#0E6670`, 4,320 samples) instead of the old split across seaB/seaC buckets. No ghost line object remains in the scene source. |
+| 2-cockpit | Ring annulus coral 5,021 vs 477 pre-fix, cream 120 vs 3,358. Pillar luminance at x=170/174/178 is 103/127/152 vs 68/85/103 pre-fix; at x=1098/1102/1106 it is 94/115/137 vs 62/78/94 — the bars are ~6 px (was ~11 px) and no longer near-black. HUD geometry inside frame. |
+| 3-ring-pass | `roll = 0`; plane level at (505,476), ring centred at (596,447), depth 70 m, diamond 26 px above ring and dotted line from nose to ring. Ring annulus coral 97,270 vs 50,227 pre-fix; cream 8,164 vs 44,782. Plane-box coral 8,911 vs 7,232; cream 3,311; fin/nose/wings project as a plane. Sea patch dominated by one teal bucket (5,26,28; 7,220 samples) vs the old multi-tone split. |
+| 4-landing | Locked staging preserved: aim (634,435), depth 112 m, FLARE armed, deck markings and ILS visible. Aim ring coral 3,947 vs 2,458 pre-fix and cream 6,698 vs 8,759; deck-edge teal samples 25,850 vs 30,175 after block removal. FLARE chip mean RGB (129,83,64) vs (223,141,101) pre-fix — a dark chip now backs the coral text. No white arch or teal edge blocks remain in source. |
 
 ## Honest Canvas-vs-Three.js comparison
 
-| Shot | Winner | Why |
-| --- | --- | --- |
-| 1-hero | **Canvas, narrowly** | The Canvas shot has denser foreground detail (lower frame 80.7% teal plus sand/green islands) and a more muted dusk palette; Three.js has correct carrier-left/volcano-right staging and a crisper 3D plane but a slightly emptier mid-frame and a brighter sun disc. |
-| 2-cockpit | **Three.js, narrowly** | Identical locked HUD and dark cockpit framing in both (91.1% dark lower region); Three.js adds real 3D depth and an accurately projected next ring at (589,414), while the Canvas sky is flatter/more muted. |
-| 3-ring-pass | **Three.js** | Both are level at gate 3 with the ring centred; the Three.js coral torus has real depth at 70 m and the plane profile reads clearly. Canvas has slightly richer sea detail (83% vs 78.4% teal lower). |
-| 4-landing | **Three.js** | Three.js deck and runway markings are markedly more readable (61,772 cream samples, 11% cream lower frame vs Canvas 0.1%), with the carrier centred at 116 m, FLARE/ILS visible and a small superstructure. Canvas's deck is dark and less distinct. |
-| **Overall** | **Three.js** | It matches or beats the Canvas build on the two action shots, has a genuinely 3D plane/world, and passes the full 29/29 + 10/10 verification with the same gameplay and HUD. Canvas remains the stronger stylised fallback on hero/detail density. |
-
-This verdict is based on quantitative pixel analysis, projected object positions and live
-renderer statistics, not on direct human-style vision (image display was unavailable to the
-agent that ran the checks).
+This round deliberately did **not** read or modify `makefun-flight-game/`.
+The comparison above is against the pre-fix Three.js screenshots only; the
+coordinator performs the direct head-to-head visual comparison with the current
+Canvas shots.
 
 ## How to run
 
@@ -146,8 +91,10 @@ node serve.ts --port 8090          # http://localhost:8090/
 mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts   # writes dossier.json
 ```
 
-Controls: `W/S` pitch, `A/D` roll, `Q/E` rudder, `Shift/Ctrl` throttle, `P` pause, `C` camera,
-`R` restart, `M` mouse steering, `N` sound, `H` hangar, `1–3` aircraft, `4–6` paint,
-`7–9` mission. Staged shots use `?shot=hero|cockpit|ringpass|landing&seed=20261126`.
+Controls: `W/S` pitch, `A/D` roll, `Q/E` rudder, `Shift/Ctrl` throttle, `P` pause,
+`C` camera, `R` restart, `M` mouse steering, `N` sound, `H` hangar, `1–3` aircraft,
+`4–6` paint, `7–9` mission. Staged shots use
+`?shot=hero|cockpit|ringpass|landing&seed=20261126`.
 
-No `bundle`, `check`, `submit`, GitHub repo or push was performed; `~/.makefun` was untouched.
+No `bundle`, `check`, `submit`, GitHub repo or push was performed; `~/.makefun`
+was untouched.

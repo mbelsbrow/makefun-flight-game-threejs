@@ -48,55 +48,80 @@ function createSky() {
   return sky;
 }
 
-/** A readable prop aeroplane: fuselage, tapered wings, tail, canopy, stripe and spinning prop. */
+/**
+ * A readable prop aeroplane from the new 3/4 chase view: a long, deep cream
+ * fuselage with a shaded keel and tail cone, a coral fin and accents, and a
+ * smaller translucent prop so the nose stays visible. Visual model only.
+ */
 function createPlaneModel() {
   const group = new T.Group();
   const body = new T.MeshLambertMaterial({ color: 0xF7F1E2, flatShading: true, side: T.DoubleSide });
   const accent = new T.MeshLambertMaterial({ color: 0xFF6B4A, flatShading: true, side: T.DoubleSide });
   const glass = new T.MeshLambertMaterial({ color: 0x24545E, flatShading: true, side: T.DoubleSide });
   const dark = new T.MeshLambertMaterial({ color: 0x334052, flatShading: true, side: T.DoubleSide });
+  const keelMat = new T.MeshLambertMaterial({ color: 0xC9AE86, flatShading: true, side: T.DoubleSide });
+  const propMat = new T.MeshLambertMaterial({
+    color: 0x5D5A55, transparent: true, opacity: 0.58, flatShading: true, side: T.DoubleSide,
+  });
 
-  const fuselage = new T.Mesh(new T.CylinderGeometry(0.62, 0.48, 9.2, 7), body);
+  // Longer and deeper than the old wing-bar silhouette; the keel and tapered
+  // cone add a readable body line between the tail and the nose.
+  const fuselage = new T.Mesh(new T.CylinderGeometry(0.78, 0.6, 11.6, 8), body);
   fuselage.rotation.x = Math.PI / 2;
   group.add(fuselage);
-  const nose = new T.Mesh(new T.ConeGeometry(0.62, 1.9, 7), body);
+  const keel = new T.Mesh(new T.BoxGeometry(0.86, 0.3, 10.4), keelMat);
+  keel.position.set(0, -0.62, -0.1);
+  group.add(keel);
+  const nose = new T.Mesh(new T.ConeGeometry(0.78, 2.0, 8), body);
   nose.rotation.x = Math.PI / 2;
-  nose.position.z = 5.5;
+  nose.position.z = 6.8;
   group.add(nose);
+  const spinner = new T.Mesh(new T.ConeGeometry(0.42, 1.0, 8), accent);
+  spinner.rotation.x = Math.PI / 2;
+  spinner.position.z = 7.7;
+  group.add(spinner);
+  const tailCone = new T.Mesh(new T.ConeGeometry(0.6, 2.6, 8), keelMat);
+  tailCone.rotation.x = -Math.PI / 2;
+  tailCone.position.z = -7.0;
+  group.add(tailCone);
+  const tailTip = new T.Mesh(new T.ConeGeometry(0.28, 0.8, 8), accent);
+  tailTip.rotation.x = -Math.PI / 2;
+  tailTip.position.z = -8.5;
+  group.add(tailTip);
 
-  const wing = new T.Mesh(new T.BoxGeometry(15.6, 0.28, 2.9), body);
-  wing.position.set(0, 0.02, 0.5);
+  const wing = new T.Mesh(new T.BoxGeometry(14.8, 0.26, 2.7), body);
+  wing.position.set(0, 0.02, 0.3);
   group.add(wing);
   for (const side of [-1, 1]) {
-    const tip = new T.Mesh(new T.BoxGeometry(1.5, 0.3, 2.0), accent);
-    tip.position.set(side * 7.1, 0.03, 0.6);
+    const tip = new T.Mesh(new T.BoxGeometry(1.3, 0.28, 1.9), accent);
+    tip.position.set(side * 6.75, 0.03, 0.4);
     group.add(tip);
-    const stripe = new T.Mesh(new T.BoxGeometry(3.6, 0.05, 0.7), accent);
-    stripe.position.set(side * 3.8, 0.19, 0.8);
+    const stripe = new T.Mesh(new T.BoxGeometry(3.2, 0.05, 0.6), accent);
+    stripe.position.set(side * 3.5, 0.18, 0.6);
     group.add(stripe);
   }
-  const tailFin = new T.Mesh(new T.BoxGeometry(0.3, 2.7, 2.3), accent);
-  tailFin.position.set(0, 1.35, -4.1);
+  const tailFin = new T.Mesh(new T.BoxGeometry(0.32, 3.4, 2.8), accent);
+  tailFin.position.set(0, 1.75, -5.7);
   group.add(tailFin);
-  const tailPlane = new T.Mesh(new T.BoxGeometry(5.8, 0.22, 1.6), body);
-  tailPlane.position.set(0, 0.28, -4.2);
+  const tailPlane = new T.Mesh(new T.BoxGeometry(5.4, 0.22, 1.7), body);
+  tailPlane.position.set(0, 0.32, -6.0);
   group.add(tailPlane);
-  const canopy = new T.Mesh(new T.SphereGeometry(0.92, 9, 6), glass);
-  canopy.scale.set(1, 0.62, 1.7);
-  canopy.position.set(0, 0.62, 1.35);
+  const canopy = new T.Mesh(new T.SphereGeometry(0.95, 9, 6), glass);
+  canopy.scale.set(1, 0.64, 1.8);
+  canopy.position.set(0, 0.66, 1.5);
   group.add(canopy);
-  const spine = new T.Mesh(new T.BoxGeometry(0.42, 0.08, 7.4), accent);
-  spine.position.set(0, 0.55, 0.2);
+  const spine = new T.Mesh(new T.BoxGeometry(0.44, 0.08, 8.4), accent);
+  spine.position.set(0, 0.58, 0.1);
   group.add(spine);
 
   const prop = new T.Group();
-  prop.position.z = 6.5;
+  prop.position.z = 8.0;
   for (let i = 0; i < 2; i += 1) {
-    const blade = new T.Mesh(new T.BoxGeometry(0.34, 5.2, 0.14), dark);
+    const blade = new T.Mesh(new T.BoxGeometry(0.22, 3.6, 0.1), propMat);
     blade.rotation.z = i * Math.PI / 2;
     prop.add(blade);
   }
-  const hub = new T.Mesh(new T.SphereGeometry(0.55, 8, 6), accent);
+  const hub = new T.Mesh(new T.SphereGeometry(0.42, 8, 6), accent);
   prop.add(hub);
   group.add(prop);
 
@@ -152,8 +177,9 @@ export function createRenderer(hudCanvas) {
   scene.add(model.group);
   const trails = [createTrail(0xF5E6C8, 0.26), createTrail(0xF5E6C8, 0.20)];
   trails.forEach((line) => scene.add(line));
-  const ghost = createTrail(0xF5E6C8, 0.20);
-  scene.add(ghost);
+  // The old best-lap ghost line was removed: projected ring-to-ring segments
+  // read as a spiral of concentric circles. The HUD's dotted racing line is the
+  // single subtle nose-to-next-ring guide.
 
   const burstPositions = new Float32Array(24 * 3);
   const burstGeometry = new T.BufferGeometry();
@@ -168,7 +194,6 @@ export function createRenderer(hudCanvas) {
   let w = 1280;
   let h = 720;
   let stats = { drawn: 0, maxArea: 0, maxWorldArea: 0, maxDetailArea: 0 };
-  let ghostKey = '';
 
   function resize(width, height) {
     w = Math.max(480, width);
@@ -197,21 +222,6 @@ export function createRenderer(hudCanvas) {
       }
       line.geometry.attributes.position.needsUpdate = true;
     });
-  }
-
-  function updateGhost(state) {
-    const key = state.staged || !state.best ? '' : `${state.best.score}:${state.best.ghosts.length}`;
-    ghost.visible = Boolean(key) && state.cameraMode !== 'cockpit';
-    if (!ghost.visible || ghostKey === key) return;
-    ghostKey = key;
-    const pts = state.best.ghosts;
-    const arr = new Float32Array(Math.max(2, pts.length) * 3);
-    pts.forEach((point, i) => {
-      arr[i * 3] = point.x;
-      arr[i * 3 + 1] = point.y + 18;
-      arr[i * 3 + 2] = point.z;
-    });
-    ghost.geometry.setAttribute('position', new T.BufferAttribute(arr, 3));
   }
 
   function updateBurst(state) {
@@ -273,11 +283,12 @@ export function createRenderer(hudCanvas) {
     model.prop.rotation.z = state.step * 0.42 + state.plane.speed * 0.015;
     model.gear.visible = Boolean(state.plane.gearDown);
     const paint = PAINTS.find((p) => p.id === state.paint) ?? PAINTS[0];
-    model.body.color.set(paint.body);
+    // Keep the selected paint but warm it down to cream so the fuselage reads
+    // against both the amber sky and the teal sea instead of looking all-white.
+    model.body.color.set(paint.body).multiplyScalar(0.92);
     model.accent.color.set(paint.accent);
 
     updateTrails(state, basis);
-    updateGhost(state);
     updateBurst(state);
     renderer.render(scene, camera);
 

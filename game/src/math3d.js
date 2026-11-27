@@ -54,16 +54,20 @@ export function makeCamera(plane, camDir, mode, w, h, camera = null) {
     const up = basis.up;
     return { pos, forward, right, up, focal, cx: w / 2, cy: h * 0.55, mode };
   }
-  // Sitting on the sight line to the next ring keeps the aeroplane and that ring
-  // on exactly the same horizontal HUD line; on the descending course this puts
-  // the camera naturally a few metres above the aircraft.
+  // Sitting on the sight line to the next ring keeps that ring centred; a small
+  // lateral boom offset (~12 degrees) and a slight lift turn the chase into a
+  // 3/4 rear view so the fuselage, tail fin and wings all read. It stays a chase
+  // view: the rig is still behind the aircraft, looking along the target line.
+  // Staged landing keeps side=0 so its carefully framed deck shot is untouched.
   const boom = camera?.distance ?? 23;
-  const lift = camera?.lift ?? 0;
-  const pos = add(sub(plane.pos, mul(dir, boom)), { x: 0, y: lift, z: 0 });
-  const forward = camera?.look ? norm(sub(camera.look, pos)) : dir;
+  const lift = camera?.lift ?? 1.6;
+  const side = camera?.side ?? boom * 0.21;
+  const base = add(sub(plane.pos, mul(dir, boom)), { x: 0, y: lift, z: 0 });
+  const forward = camera?.look ? norm(sub(camera.look, base)) : dir;
   const right = norm(cross({ x: 0, y: 1, z: 0 }, forward));
+  const pos = add(base, mul(right, side));
   const up = cross(forward, right);
-  // cy=60% of the frame puts the aeroplane at 60% down; a target on the same
+  // cy=60% of the frame puts the aeroplane near 60% down; a target on the same
   // sight line lands on that same horizontal line whatever its distance.
   return { pos, forward, right, up, focal, cx: w / 2, cy: h * 0.60, mode };
 }
