@@ -1,0 +1,10 @@
+BRIEF.md
+BRIEF.b64
+FIX_BRIEF.md
+RUN_PROMPT_FLIGHT.md
+THREEJS_BRIEF.md
+RUN_PROMPT_THREEJS.md
+out/
+node_modules/
+*.log
+.DS_Store

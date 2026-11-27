@@ -1,0 +1,89 @@
+// Staged screenshots are real states of the real game. Each shot runs the same autopilot
+// through the same fixed-step flight model from a fresh seed, then stops at an honest
+// moment of the flight: an approach, a cockpit view, a gate pass or the flare.
+
+import { FIXED_STEP, RINGS } from './config.js';
+import { autopilot, stepState } from './flight.js';
+import { norm } from './math3d.js';
+import { carrierFrame, targetFor } from './world.js';
+
+const MAX_STEPS = 5400;
+
+function distanceToTarget(state, world) {
+  const t = targetFor(state, world);
+  return Math.hypot(t.x - state.plane.pos.x, t.y - state.plane.pos.y, t.z - state.plane.pos.z);
+}
+
+function flyUntil(state, world, done, max = MAX_STEPS) {
+  let steps = 0;
+  for (; steps < max && !done(state, world); steps += 1) {
+    stepState(state, world, autopilot(state, world), FIXED_STEP);
+    if (state.phase === 'done') break;
+  }
+  return steps;
+}
+
+function settle(state, world, frames) {
+  for (let i = 0; i < frames; i += 1) stepState(state, world, autopilot(state, world), FIXED_STEP);
+}
+
+function alignCamera(state, world) {
+  const t = targetFor(state, world);
+  state.camDir = norm({
+    x: t.x - state.plane.pos.x,
+    y: t.y - state.plane.pos.y,
+    z: t.z - state.plane.pos.z,
+  });
+}
+
+/** Return the staged state for ?shot=hero|cockpit|ringpass|landing. */
+export function stageShot(name, state, world) {
+  state.paused = false;
+  state.staged = true;
+  state.camera = null;
+  if (name === 'ringpass') {
+    // Honest approach frame: rings 1–2 are behind, gate 3 is still ~45 m ahead.
+    // Wings are levelled at this real point so the plane reads as flying INTO
+    // the ring rather than tumbling through it.
+    flyUntil(state, world, (s) => s.ringIndex === 2 && distanceToTarget(s, world) <= 48);
+    // Keep the flown heading: it leaves a short, near-horizontal dotted line
+    // from the nose to the centred ring instead of a zero-length mark.
+    state.plane.roll = 0;
+    state.effects.ringFlash = 0;
+    state.cameraMode = 'chase';
+    alignCamera(state, world);
+    return state;
+  }
+  if (name === 'cockpit') {
+    flyUntil(state, world, (s) => s.ringIndex === 3 && distanceToTarget(s, world) < 190);
+    state.cameraMode = 'cockpit';
+    return state;
+  }
+  if (name === 'landing') {
+    const frame = carrierFrame();
+    // Keep the real flare moment of the SAFE autopilot approach; only the
+    // camera boom moves back and up so deck, markings, ILS and FLARE all read.
+    flyUntil(state, world, (s) => {
+      if (s.ringIndex < RINGS.length) return false;
+      const rx = s.plane.pos.x - frame.centre.x;
+      const rz = s.plane.pos.z - frame.centre.z;
+      const along = rx * frame.f.x + rz * frame.f.z;
+      return along > -42 && s.plane.pos.y < frame.centre.y + 16;
+    });
+    state.camera = { distance: 115, lift: 26, look: { ...frame.centre } };
+    state.cameraMode = 'chase';
+    alignCamera(state, world);
+    return state;
+  }
+  // hero: a true chase frame with the tail towards us, wave-off ring 4 straight
+  // ahead, carrier left and volcano right; no score float over the nose.
+  flyUntil(state, world, (s) => s.ringIndex === 4 && distanceToTarget(s, world) < 205);
+  settle(state, world, 6);
+  const next = targetFor(state, world);
+  state.plane.heading = Math.atan2(next.x - state.plane.pos.x, next.z - state.plane.pos.z);
+  state.plane.roll = 0;
+  state.effects.ringFlash = 0;
+  state.cameraMode = 'chase';
+  alignCamera(state, world);
+  return state;
+}
