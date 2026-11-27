@@ -3,7 +3,7 @@
 // The locked HUD v10 stays a Canvas 2D overlay on a transparent canvas above it.
 
 import { DESIGN_H, DESIGN_W, PAINTS, RINGS, SUN_DIR } from './config.js';
-import { aircraftBasis, makeCamera } from './math3d.js';
+import { add, aircraftBasis, cross, makeCamera, mul, norm, sub } from './math3d.js';
 import { drawHUD } from './hud.js';
 
 const T = globalThis.THREE;
@@ -250,6 +250,25 @@ function createTrail(color, opacity) {
   return line;
 }
 
+/**
+ * Staged ring-pass only: put the rig out to the side of the aircraft so its
+ * full fuselage length reads, and aim at the gate approach so the coral ring
+ * stays near frame centre. Nothing here feeds back into the flight model; the
+ * HUD receives this same camera, so the diamond still sits over the real ring.
+ */
+function profileCamera(state, w, h) {
+  const spec = state.camera;
+  const dir = norm(state.camDir);
+  const basis = aircraftBasis(state.plane.heading, state.plane.pitch, state.plane.roll);
+  const base = add(sub(state.plane.pos, mul(dir, spec.distance)), { x: 0, y: spec.lift, z: 0 });
+  const pos = add(base, mul(basis.right, spec.side));
+  const forward = norm(sub(spec.look, pos));
+  const right = norm(cross({ x: 0, y: 1, z: 0 }, forward));
+  const up = cross(forward, right);
+  const focal = h / (2 * Math.tan((58 * Math.PI) / 360));
+  return { pos, forward, right, up, focal, cx: w / 2, cy: h * 0.60, mode: state.cameraMode };
+}
+
 export function createRenderer(hudCanvas) {
   const ctx = hudCanvas.getContext('2d');
   const glCanvas = document.createElement('canvas');
@@ -346,7 +365,9 @@ export function createRenderer(hudCanvas) {
   function draw(state, nextWorld, options = {}) {
     if (nextWorld && nextWorld.root.parent !== scene) scene.add(nextWorld.root);
     world = nextWorld;
-    const cam = makeCamera(state.plane, state.camDir, state.cameraMode, w, h, state.camera);
+    const cam = state.camera?.profile && state.cameraMode !== 'cockpit'
+      ? profileCamera(state, w, h)
+      : makeCamera(state.plane, state.camDir, state.cameraMode, w, h, state.camera);
 
     // Match the HUD's low principal point exactly: the Canvas camera puts its centre
     // at cy=0.60h (chase) or 0.55h (cockpit); m[9] shifts the WebGL projection by it.

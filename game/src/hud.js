@@ -541,15 +541,16 @@ function landingGuide(ctx, state, world) {
   if (state.landing.armed && p.y < frame.centre.y + 18 && along > -45) {
     const pulse = 0.82 + 0.18 * Math.sin(state.step * 0.16);
     ctx.globalAlpha = pulse;
-    // Dark chip keeps FLARE legible where palms/the arch cross the sky.
-    roundRect(ctx, cx - 76, cy - 122, 152, 34, 7);
-    ctx.fillStyle = 'rgba(14,17,22,0.78)';
+    // One dark chip now backs both lines: the old 34px box stopped above the
+    // sink cue, so HOLD SINK washed out where the arch and palms crossed it.
+    roundRect(ctx, cx - 88, cy - 122, 176, 50, 7);
+    ctx.fillStyle = 'rgba(14,17,22,0.88)';
     ctx.fill();
     ctx.strokeStyle = `rgba(${CORAL},0.55)`;
     ctx.lineWidth = 1;
     ctx.stroke();
     label(ctx, 'FLARE', cx, cy - 100, 26, `rgb(${CORAL})`, 'center', '2px');
-    label(ctx, 'HOLD SINK 2–5 M/S', cx, cy - 78, 10, `rgba(${CREAM},0.9)`, 'center', '1px');
+    label(ctx, 'HOLD SINK 2–5 M/S', cx, cy - 78, 11, `rgb(${CREAM})`, 'center', '1px');
   }
   ctx.restore();
 }

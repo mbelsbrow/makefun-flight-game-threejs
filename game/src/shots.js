@@ -52,6 +52,19 @@ export function stageShot(name, state, world) {
     state.effects.ringFlash = 0;
     state.cameraMode = 'chase';
     alignCamera(state, world);
+    // Staged side-profile rig: the boom sits ~70 m out to the aircraft's right
+    // and ~25 m behind it, aimed just left of the gate. That gives a ~70° side
+    // view where fuselage, wings and fin all read, with the large coral annulus
+    // near frame centre and the nose pointing into it. Only this camera moves;
+    // the flown state, gate and flight model are untouched.
+    const t = targetFor(state, world);
+    state.camera = {
+      profile: true,
+      distance: 26.1,
+      side: 76.49,
+      lift: 2.23,
+      look: { x: t.x - 10, y: t.y, z: t.z },
+    };
     return state;
   }
   if (name === 'cockpit') {
