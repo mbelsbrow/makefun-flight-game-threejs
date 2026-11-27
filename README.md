@@ -3,7 +3,9 @@
 An original, offline, single-player flight game for desktop Chrome. Fly eight coral
 rings over a golden-hour Indonesian archipelago, then trap the aircraft on the
 rolling carrier deck. Everything — geometry, shading, aeroplanes, sound — is
-generated in code; there are no assets, libraries or network requests at runtime.
+generated in code. This attempt renders the world with a locally vendored
+minified Three.js build (`game/vendor/three.min.js`) behind the unchanged Canvas 2D
+HUD; there are no external assets or network requests at runtime.
 
 ## Run
 

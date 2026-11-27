@@ -292,7 +292,6 @@ export function createRenderer(hudCanvas) {
     return cam;
   }
 
-  globalThis.__dbg = { renderer, camera, scene, model, trails, ghost, burst };
   return {
     draw, resize, camera, scene, renderer,
     get size() { return { w, h }; },
