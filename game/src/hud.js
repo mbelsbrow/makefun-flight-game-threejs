@@ -204,7 +204,16 @@ function speedTape(ctx, state) {
   ctx.fillStyle = `rgba(${CREAM},0.34)`;
   ctx.fillRect(x - 1, top, 1, height);
   ctx.fillStyle = `rgba(${TEAL},0.75)`;
-  ctx.fillRect(x - 8, fillTop, 7, bottom - fillTop);
+  ctx.fillRect(x - 8, fillTop, state.landingShot ? 10 : 7, bottom - fillTop);
+  if (state.landingShot) {
+    // The close landing camera makes the hard right edge of the SPD fill read
+    // as a dark 1 px line. Feather that edge with the same teal, no HUD move.
+    const fade = ctx.createLinearGradient(x - 4, 0, x + 8, 0);
+    fade.addColorStop(0, `rgba(${TEAL},0.75)`);
+    fade.addColorStop(1, `rgba(${TEAL},0)`);
+    ctx.fillStyle = fade;
+    ctx.fillRect(x - 4, fillTop, 12, bottom - fillTop);
+  }
   ctx.beginPath();
   ctx.rect(x - 120, top - 4, 130, height + 8);
   ctx.clip();
@@ -309,6 +318,13 @@ function buttons(ctx, state, options) {
     ctx.stroke();
     label(ctx, b.label, b.x + b.w / 2, b.y + 17, 10, `rgba(${CREAM},0.92)`, 'center', '0.8px');
   }
+  if (state.cameraMode === 'cockpit') {
+    // One dim line under the attitude ball. It is short enough to stay clear of
+    // every gauge circle and the throttle quadrant, and it sits below the ball.
+    label(ctx, 'W/S PITCH  A/D ROLL  SHIFT THR  C CAM  P PAUSE  R RESET',
+      DESIGN_W / 2, DESIGN_H - 13, 9.5, `rgba(${CREAM},0.60)`, 'center', '0.3px');
+    return;
+  }
   // Short lines and a 32 px right margin: every glyph stays inside 1280x720.
   const hints = [
     'W/S PITCH  A/D ROLL  Q/E RUDDER',
@@ -319,19 +335,81 @@ function buttons(ctx, state, options) {
 }
 
 function gauge(ctx, cx, cy, r, title, reading, needle, color) {
+  ctx.save();
+  // Dark dial face and a quiet outer bezel keep the cream markings legible
+  // against the instrument panel without moving the gauge or changing a value.
+  ctx.beginPath();
+  ctx.arc(cx, cy, r - 2, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(10,13,18,0.62)';
+  ctx.fill();
+  ctx.strokeStyle = `rgba(${CREAM},0.14)`;
+  ctx.lineWidth = 1;
+  ctx.stroke();
   ctx.beginPath();
   ctx.arc(cx, cy, r, Math.PI * 0.78, Math.PI * 2.22);
-  ctx.strokeStyle = `rgba(${CREAM},0.42)`;
-  ctx.lineWidth = 3;
+  ctx.strokeStyle = `rgba(${CORAL},0.24)`;
+  ctx.lineWidth = 2.5;
   ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(cx, cy, r - 5, Math.PI * 0.78, Math.PI * 2.22);
+  ctx.strokeStyle = `rgba(${CREAM},0.52)`;
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  for (let i = 0; i <= 10; i += 1) {
+    const a = Math.PI * 0.78 + (i * Math.PI * 1.44) / 10;
+    const inner = r - (i % 5 === 0 ? 13 : 9);
+    const outer = r - 6;
+    ctx.beginPath();
+    ctx.moveTo(cx + Math.cos(a) * inner, cy + Math.sin(a) * inner);
+    ctx.lineTo(cx + Math.cos(a) * outer, cy + Math.sin(a) * outer);
+    ctx.strokeStyle = `rgba(${CREAM},${i % 5 === 0 ? 0.78 : 0.42})`;
+    ctx.lineWidth = i % 5 === 0 ? 1.6 : 1;
+    ctx.stroke();
+  }
   ctx.beginPath();
   ctx.moveTo(cx, cy);
   ctx.lineTo(cx + Math.cos(needle) * r * 0.78, cy + Math.sin(needle) * r * 0.78);
   ctx.strokeStyle = color;
   ctx.lineWidth = 2;
   ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(cx, cy, 2.4, 0, Math.PI * 2);
+  ctx.fillStyle = `rgb(${CORAL})`;
+  ctx.fill();
+  ctx.restore();
   label(ctx, title, cx, cy - 16, 9, `rgba(${CREAM},0.7)`, 'center', '1px');
   value(ctx, reading, cx, cy + 25, 15, `rgb(${CREAM})`);
+}
+
+/** Dark windscreen framing, cockpit only. It stops above the gauges and outside
+ *  the tapes, pill and compass, so it never hides a readout or the course ahead. */
+function cockpitFrame(ctx) {
+  ctx.save();
+  const top = 122;
+  const bottom = 497;
+  for (const x of [170, 1098]) {
+    const grad = ctx.createLinearGradient(x, 0, x + 11, 0);
+    grad.addColorStop(0, 'rgba(10,13,18,0.62)');
+    grad.addColorStop(1, 'rgba(10,13,18,0.28)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(x, top, 11, bottom - top);
+    ctx.fillStyle = `rgba(${CREAM},0.10)`;
+    ctx.fillRect(x + 10, top, 1, bottom - top);
+  }
+  // Glare shield: a low brow that follows the panel curve, below the ring,
+  // volcano and islands and above the gauge faces.
+  ctx.beginPath();
+  ctx.moveTo(180, 532);
+  ctx.quadraticCurveTo(DESIGN_W / 2, 490, 1100, 532);
+  ctx.lineTo(1100, 555);
+  ctx.quadraticCurveTo(DESIGN_W / 2, 515, 180, 555);
+  ctx.closePath();
+  ctx.fillStyle = 'rgba(10,13,18,0.66)';
+  ctx.fill();
+  ctx.strokeStyle = `rgba(${CORAL},0.14)`;
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  ctx.restore();
 }
 
 function cockpitPanel(ctx, state) {
@@ -351,6 +429,7 @@ function cockpitPanel(ctx, state) {
   ctx.strokeStyle = `rgba(${CREAM},0.28)`;
   ctx.lineWidth = 2;
   ctx.stroke();
+  cockpitFrame(ctx);
   const kt = state.plane.speed / 0.514444;
   gauge(ctx, 250, DESIGN_H - 86, 58, 'ALT', `${Math.round(state.plane.pos.y)}m`,
     -2.4 + (state.plane.pos.y % 500) / 500 * 4.8, `rgb(${CORAL})`);
@@ -374,25 +453,57 @@ function cockpitPanel(ctx, state) {
   ctx.moveTo(-60, state.plane.pitch * 110);
   ctx.lineTo(60, state.plane.pitch * 110);
   ctx.stroke();
+  // Bank ladder inside the ball: clear ticks on the horizon, not new colours.
+  ctx.strokeStyle = `rgba(${CREAM},0.55)`;
+  ctx.lineWidth = 1;
+  for (const bx of [-40, -20, 20, 40]) {
+    ctx.beginPath();
+    ctx.moveTo(bx, state.plane.pitch * 110 - 5);
+    ctx.lineTo(bx, state.plane.pitch * 110 + 5);
+    ctx.stroke();
+  }
   ctx.restore();
+  ctx.beginPath();
+  ctx.arc(hx, hy, 69, 0, Math.PI * 2);
+  ctx.strokeStyle = `rgba(${CORAL},0.28)`;
+  ctx.lineWidth = 2;
+  ctx.stroke();
   ctx.beginPath();
   ctx.arc(hx, hy, 66, 0, Math.PI * 2);
   ctx.strokeStyle = `rgba(${CREAM},0.8)`;
   ctx.lineWidth = 3;
   ctx.stroke();
+  for (const deg of [-60, -30, 0, 30, 60]) {
+    const a = -Math.PI / 2 + (deg * Math.PI) / 180;
+    ctx.beginPath();
+    ctx.moveTo(hx + Math.cos(a) * 71, hy + Math.sin(a) * 71);
+    ctx.lineTo(hx + Math.cos(a) * (deg === 0 ? 77 : 75), hy + Math.sin(a) * (deg === 0 ? 77 : 75));
+    ctx.strokeStyle = `rgba(${CREAM},${deg === 0 ? 0.8 : 0.5})`;
+    ctx.lineWidth = deg === 0 ? 1.6 : 1;
+    ctx.stroke();
+  }
   ctx.beginPath();
   ctx.moveTo(hx - 30, hy); ctx.lineTo(hx - 10, hy);
   ctx.moveTo(hx + 10, hy); ctx.lineTo(hx + 30, hy);
   ctx.strokeStyle = `rgb(${CORAL})`;
   ctx.lineWidth = 3;
   ctx.stroke();
-  label(ctx, 'ATTITUDE', hx, hy + 86, 9, `rgba(${CREAM},0.75)`, 'center', '1px');
+  ctx.beginPath();
+  ctx.arc(hx, hy, 2.6, 0, Math.PI * 2);
+  ctx.fillStyle = `rgb(${CREAM})`;
+  ctx.fill();
+  // The old ATTITUDE caption is replaced by the single dim hint row drawn in
+  // buttons(): it used to sit in the only clear strip under the ball.
   // Throttle quadrant and heading tape.
   const th = Math.round(state.plane.throttle * 100);
   ctx.fillStyle = 'rgba(14,17,22,0.9)';
   roundRect(ctx, 400, DESIGN_H - 84, 110, 52, 6);
   ctx.fill();
   ctx.strokeStyle = `rgba(${CREAM},0.3)`;
+  ctx.stroke();
+  roundRect(ctx, 403, DESIGN_H - 81, 104, 46, 5);
+  ctx.strokeStyle = `rgba(${CORAL},0.28)`;
+  ctx.lineWidth = 1;
   ctx.stroke();
   label(ctx, 'THR', 455, DESIGN_H - 65, 9, `rgba(${CREAM},0.7)`, 'center', '1px');
   value(ctx, `${th}%`, 455, DESIGN_H - 43, 15, `rgb(${TEAL})`);

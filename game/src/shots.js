@@ -61,8 +61,9 @@ export function stageShot(name, state, world) {
   }
   if (name === 'landing') {
     const frame = carrierFrame();
-    // Keep the real flare moment of the SAFE autopilot approach; only the
-    // camera boom moves back and up so deck, markings, ILS and FLARE all read.
+    // Keep the real armed-flare moment of the SAFE autopilot approach. Only the
+    // camera boom changes: closer and higher than before, so the aeroplane is
+    // plainly readable above the deck edge instead of being a speck behind it.
     flyUntil(state, world, (s) => {
       if (s.ringIndex < RINGS.length) return false;
       const rx = s.plane.pos.x - frame.centre.x;
@@ -70,7 +71,8 @@ export function stageShot(name, state, world) {
       const along = rx * frame.f.x + rz * frame.f.z;
       return along > -42 && s.plane.pos.y < frame.centre.y + 16;
     });
-    state.camera = { distance: 115, lift: 26, look: { ...frame.centre } };
+    state.landingShot = true;
+    state.camera = { distance: 72, lift: 12, look: { ...frame.centre } };
     state.cameraMode = 'chase';
     alignCamera(state, world);
     return state;
